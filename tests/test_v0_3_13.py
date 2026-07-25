@@ -232,11 +232,13 @@ def test_tc_001_cooldown_ratio_last_user_message():
     sched = _bare_scheduler()
     now = time.time()
     g = {
-        "cooldown_window": deque([
-            (now - 50, True),  # bot 消息（窗口内）
-            (now - 40, True),  # bot 消息（窗口内）
-            (now - 30, False),  # 用户消息打断（窗口内）
-        ])
+        "cooldown_window": deque(
+            [
+                (now - 50, True),  # bot 消息（窗口内）
+                (now - 40, True),  # bot 消息（窗口内）
+                (now - 30, False),  # 用户消息打断（窗口内）
+            ]
+        )
     }
     cfg = {"cooldown_messages": 4}
     ratio = sched._cooldown_ratio(g, cfg)
@@ -257,11 +259,13 @@ def test_tc_002_cooldown_ratio_consecutive_bot_below_n():
 
     # 子场景 1：3 条连续 bot，cooldown_messages=4 → 3/min(4,3)=1.0
     g1 = {
-        "cooldown_window": deque([
-            (now - 30, True),
-            (now - 20, True),
-            (now - 10, True),
-        ])
+        "cooldown_window": deque(
+            [
+                (now - 30, True),
+                (now - 20, True),
+                (now - 10, True),
+            ]
+        )
     }
     cfg1 = {"cooldown_messages": 4}
     ratio1 = sched._cooldown_ratio(g1, cfg1)
@@ -271,12 +275,14 @@ def test_tc_002_cooldown_ratio_consecutive_bot_below_n():
     # 子场景 2：bot+bot+user+bot，最后一条是 bot → consecutive_bot=1，denom=min(4,4)=4
     # → ratio=0.25
     g2 = {
-        "cooldown_window": deque([
-            (now - 40, True),
-            (now - 30, True),
-            (now - 20, False),
-            (now - 10, True),
-        ])
+        "cooldown_window": deque(
+            [
+                (now - 40, True),
+                (now - 30, True),
+                (now - 20, False),
+                (now - 10, True),
+            ]
+        )
     }
     cfg2 = {"cooldown_messages": 4}
     ratio2 = sched._cooldown_ratio(g2, cfg2)
@@ -296,14 +302,16 @@ def test_tc_003_cooldown_ratio_consecutive_bot_at_or_above_n():
     sched = _bare_scheduler()
     now = time.time()
     g = {
-        "cooldown_window": deque([
-            (now - 60, True),
-            (now - 50, True),
-            (now - 40, True),
-            (now - 30, True),
-            (now - 20, True),
-            (now - 10, True),
-        ])
+        "cooldown_window": deque(
+            [
+                (now - 60, True),
+                (now - 50, True),
+                (now - 40, True),
+                (now - 30, True),
+                (now - 20, True),
+                (now - 10, True),
+            ]
+        )
     }
     cfg = {"cooldown_messages": 4}
     ratio = sched._cooldown_ratio(g, cfg)
@@ -311,12 +319,14 @@ def test_tc_003_cooldown_ratio_consecutive_bot_at_or_above_n():
     assert ratio == pytest.approx(6 / 4, abs=1e-9)
     # 子场景 2：恰好等于 cooldown_messages → consecutive_bot=4, denom=min(4,4)=4 → 1.0
     g2 = {
-        "cooldown_window": deque([
-            (now - 40, True),
-            (now - 30, True),
-            (now - 20, True),
-            (now - 10, True),
-        ])
+        "cooldown_window": deque(
+            [
+                (now - 40, True),
+                (now - 30, True),
+                (now - 20, True),
+                (now - 10, True),
+            ]
+        )
     }
     ratio2 = sched._cooldown_ratio(g2, cfg)
     assert ratio2 == pytest.approx(4 / 4, abs=1e-9)
@@ -344,9 +354,7 @@ def test_tc_005_derive_wakeup_words_hits_below_top_n():
 
     high_keywords = ["山椒", "椒黎", "茶"]
     persona = "山椒和椒黎住一起"
-    strong, weak = InterestManager.derive_wakeup_words(
-        persona, high_keywords, top_n=3
-    )
+    strong, weak = InterestManager.derive_wakeup_words(persona, high_keywords, top_n=3)
     assert strong == ["山椒", "椒黎"]
     assert weak == ["茶"]
 
@@ -358,9 +366,7 @@ def test_tc_006_derive_wakeup_words_hits_exceed_top_n():
 
     high_keywords = ["山椒", "椒黎", "茶", "天狗", "络启"]
     persona = "山椒椒黎茶天狗络启"
-    strong, weak = InterestManager.derive_wakeup_words(
-        persona, high_keywords, top_n=3
-    )
+    strong, weak = InterestManager.derive_wakeup_words(persona, high_keywords, top_n=3)
     assert strong == ["山椒", "椒黎", "茶"]
     assert weak == ["天狗", "络启"]
 
@@ -372,9 +378,7 @@ def test_tc_007_derive_wakeup_words_no_hits():
 
     high_keywords = ["X", "Y"]
     persona = "完全无关的文本"
-    strong, weak = InterestManager.derive_wakeup_words(
-        persona, high_keywords, top_n=3
-    )
+    strong, weak = InterestManager.derive_wakeup_words(persona, high_keywords, top_n=3)
     assert strong == []
     assert weak == ["X", "Y"]
 
@@ -386,9 +390,7 @@ def test_tc_008_derive_wakeup_words_empty_persona():
 
     high_keywords = ["X"]
     persona = ""
-    strong, weak = InterestManager.derive_wakeup_words(
-        persona, high_keywords, top_n=3
-    )
+    strong, weak = InterestManager.derive_wakeup_words(persona, high_keywords, top_n=3)
     assert strong == []
     assert weak == ["X"]
 
@@ -397,9 +399,7 @@ def test_tc_009_derive_wakeup_words_empty_high_keywords():
     """TC-009：空 high_keywords（无论 persona 是否空）→ 返回 ([], [])。"""
     from core.decision.interest import InterestManager
 
-    strong, weak = InterestManager.derive_wakeup_words(
-        "任意", [], top_n=3
-    )
+    strong, weak = InterestManager.derive_wakeup_words("任意", [], top_n=3)
     assert strong == []
     assert weak == []
 
@@ -477,7 +477,9 @@ async def _seed_message(
         g["batch_task"] = None
 
 
-def _set_interest(sched, make_interest_data, centroids=None, high_kw=None, hate_kw=None):
+def _set_interest(
+    sched, make_interest_data, centroids=None, high_kw=None, hate_kw=None
+):
     """直接设置 interest_mgr._data，避免走 LLM/embed 流程。"""
     sched._interest_mgr._data = make_interest_data(
         centroids=centroids or {},
@@ -496,15 +498,14 @@ def test_tc_010_run_batch_untriggered_log_has_kw_fields(
     tmp_data_dir,
     make_interest_data,
 ):
-    """TC-010：未触发场景（final_score < threshold）→ warning 日志含
-    ``kw_match=`` 和 ``kw_added=`` 字段。
+    """TC-010：未触发场景（final_score < threshold）→ v0.3.17 起不再输出 warning 日志。
 
     构造：高 base_threshold（2.0）+ 不命中关键词的普通消息 → final_score 必然
-    < threshold → 走 batch_pipeline.py:728-742 未触发 warning 分支。
+    < threshold → 走 batch_pipeline.py 未触发分支。
 
-    v0.3.17 默认值变更：conftest.default_config["log_untriggered_enabled"] 由 True
-    改为 False（用户反馈不想要判断失败日志）。本测试断言未触发 warning 日志输出，
-    需显式开启 log_untriggered_enabled=True 才能跑通。
+    v0.3.17 变更：未触发 warning 日志已移除（用户反馈不需要判断失败日志），
+    决策数据仍写入 decision_log，可在 Dashboard 决策记录表查看。
+    本测试断言未触发日志**不**输出。
     """
 
     async def _run():
@@ -521,20 +522,17 @@ def test_tc_010_run_batch_untriggered_log_has_kw_fields(
         mock_config["glance_enable"] = False
         mock_config["enable_vector_channel"] = False
         mock_config["base_threshold"] = 2.0  # 高阈值 → 必不触发
-        # v0.3.17：显式开启未触发日志（默认值已改为 False）
-        mock_config["log_untriggered_enabled"] = True
         _set_interest(sched, make_interest_data, centroids={})
         mock_embed.set("无关消息", [1.0, 0, 0, 0, 0, 0, 0, 0])
         await _seed_message(sched, "g1", "无关消息")
         mock_log.reset()
         await sched.run_batch("g1")
-        # 未触发 warning 日志含 kw_match= 和 kw_added=
+        # v0.3.17：未触发 warning 日志已移除，不应输出
         warnings = mock_log.by_level("warning")
         untriggered = [w for w in warnings if "未触发" in w and "group=g1" in w]
-        assert len(untriggered) >= 1, f"未找到未触发日志，warnings={warnings}"
-        msg = untriggered[-1]
-        assert "kw_match=" in msg, f"日志缺 kw_match 字段: {msg}"
-        assert "kw_added=" in msg, f"日志缺 kw_added 字段: {msg}"
+        assert len(untriggered) == 0, (
+            f"v0.3.17 未触发日志应已移除，但仍输出：{untriggered}"
+        )
 
     asyncio.run(_run())
 
@@ -560,6 +558,7 @@ def test_tc_011_run_batch_triggered_log_has_kw_fields(
     ``dry_run=False``；mock_send 默认 return True 保证 send_fn 不阻塞流程。
     副作用：会调用 mock_send 一次（mock 不实际发消息）。
     """
+
     async def _run():
         sched = _make_scheduler(
             mock_config=mock_config,

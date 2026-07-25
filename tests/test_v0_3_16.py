@@ -19,11 +19,15 @@ if str(ROOT) not in sys.path:
 
 
 def test_tc_a_schema_no_duplicate_filter_keys():
-    """TC-A：_conf_schema.json 仅含 chat_provider_id + embedding_provider_id。"""
+    """TC-A：_conf_schema.json 仅含 chat_provider_id + embedding_provider_id + summary_provider_id。"""
     schema_path = ROOT / "_conf_schema.json"
     with open(schema_path, encoding="utf-8") as f:
         schema = json.load(f)
-    assert set(schema.keys()) == {"chat_provider_id", "embedding_provider_id"}
+    assert set(schema.keys()) == {
+        "chat_provider_id",
+        "embedding_provider_id",
+        "summary_provider_id",
+    }
     # 不应含与 Web 面板重复的 filter_* / log_untriggered_enabled
     for k in [
         "filter_enabled",

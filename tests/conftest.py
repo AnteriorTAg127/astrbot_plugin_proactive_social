@@ -271,6 +271,7 @@ def default_config() -> dict:
         "dry_run": False,
         "embedding_provider_id": "",
         "chat_provider_id": "",
+        "summary_provider_id": "",  # v0.3.17 长窗口摘要副模型
         "persona_text": "你是一个友善的群聊机器人。",
         "persona_knowledge": "",
         "group_mode": "whitelist",
@@ -391,8 +392,6 @@ def default_config() -> dict:
         "autotune_max_params_per_tune": 5,
         "autotune_two_phase_enabled": False,
         "autotune_history_hide_days": 30,
-        # v0.3.15 未触发日志开关（v0.3.17 默认 False：用户反馈不想要判断失败日志）
-        "log_untriggered_enabled": False,
     }
 
 

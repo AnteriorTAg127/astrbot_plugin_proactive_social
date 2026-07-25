@@ -5,13 +5,14 @@
 ### Added
 - **Web 决策记录每行加「📋 复制参数」按钮（v0.3.17）**：Dashboard 决策记录表新增「操作」列，每行含 📋 按钮，点击复制该条决策的完整参数 JSON（ts/time/group_id/batch_summary/channel/score/threshold/score_a/score_b/alpha/hit_level/triggered/suppressed_reason/dry_run/fatigue_level/fatigue_value/keyword_match_score/keyword_added_score/embedding_degraded/adaptive_mult/conversation_state_mod/message_count/factors{s_int,s_topic,s_resp,c_cooldown,p_silence}），供调试/调参使用。优先用 Clipboard API，降级 textarea + execCommand。
 - **on_llm_request 钩子补充发送失败日志（v0.3.17）**：修复 v0.2.8 起的盲点——msg_id 以 `prosocial:` 开头但 `_pending_hints` 中找不到 hint 时静默 return，用户无法知道"上下文没正确注入"。修复后打 warning（含 msg_id 和可能原因：钩子重复触发/hint 被提前 pop/注入后未触发 LLM 请求）；成功注入 hint 也打 info（让用户能在控制台看到上下文注入是否正常）。
+- **主模型/副模型分离（v0.3.17 增量）**：新增 `summary_provider_id` 配置项（SPECIAL_KEYS，由 AstrBot 主面板原生 select_provider 渲染），长窗口摘要场景（`batch_pipeline._summary_llm`）改走副模型；留空时自动回退 `chat_provider_id`（主模型），零行为回归。`CallbacksMixin._make_summary_llm_fn` 工厂方法优先读 `summary_provider_id` → 回退 `chat_provider_id` → 回退全局默认 → 回退第一个 chat provider（与 `_make_llm_fn` 同模式）。`SocialScheduler.__init__` 新增 `summary_llm_fn` 参数（None 时回退 `llm_fn`）。用户可配置成本较低的模型作为副模型以降低高频主动触发场景的 LLM 开销。
 
 ### Changed
-- **`log_untriggered_enabled` 默认值 True → False（v0.3.17）**：用户反馈"我想要的不是这种判断失败的日志"，默认关闭未触发 warning 日志输出。需要排查抑制原因时可在「批次与输入过滤」选项卡开启。`ConfigStore.DEFAULT_CONFIG` / `conftest.default_config` 同步。
+- **未触发 warning 日志完全移除（v0.3.17 增量）**：用户反馈"我就是想让你把未触发日志直接删掉，我只需要保留 LLM 调用失败/LLM 主模型注入失败日志就行"。从 `batch_pipeline.run_batch` 未触发分支删除整段 warning 日志输出；`log_untriggered_enabled` 配置项从 `ConfigStore.DEFAULT_CONFIG` / `VALIDATORS` / `conftest.default_config` / 前端「批次与输入过滤」面板同步移除。决策数据仍写入 `decision_log`，可在 Dashboard 决策记录表查看。LLM 调用失败/注入失败日志（`on_llm_request` hint 丢失 warning + `inject_fn 降级` 系列 + `_dispatch_proactive` 注入异常 warning）保持不变。
 - 插件版本 v0.3.16 → v0.3.17（metadata.yaml / main.py @register / index.html header 三处同步）
 
 ### Notes
-- 4 项 v0.3.17 单元测试全过，零回归
+- 9 项 v0.3.17 单元测试全过（TC-A/B/C/D + E/F/G），零回归
 - on_llm_request 钩子的 hint 丢失盲点是用户反馈"他没有正确注入上下文"的根因——之前没有任何日志，现在有 warning
 - 决策记录复制参数功能与既有「📥 导出 JSON」按钮互补：导出是全量快照，复制参数是单条精确
 

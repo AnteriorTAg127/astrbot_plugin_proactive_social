@@ -643,12 +643,14 @@ class BatchPipelineMixin:
                                     long_summarize = bool(
                                         cfg.get("long_window_summarize", False)
                                     )
+                                    # v0.3.17：长窗口摘要改走副模型 summary_provider_id
+                                    # （留空回退主模型），降低高频主动触发场景的 LLM 成本
                                     if long_summarize:
                                         from ..common.prompts import (
                                             build_summary_prompt,
                                         )
 
-                                        summary = await self._llm(
+                                        summary = await self._summary_llm(
                                             build_summary_prompt(
                                                 long_window_text, short_text
                                             )
@@ -724,24 +726,9 @@ class BatchPipelineMixin:
                             "warning",
                             f"[ProSocial] run_batch: 开等待窗口失败 group={group_id}: {e}",
                         )
-            else:
-                # 15. 未触发 -> warning（v0.3.11：从 debug 提升到 warning，便于排查抑制原因）
-                # v0.3.15：加 log_untriggered_enabled 开关，关闭后不输出（避免日志噪音）
-                if cfg.get("log_untriggered_enabled", True):
-                    self._log(
-                        "warning",
-                        f"[ProSocial] run_batch: 未触发 group={group_id} "
-                        f"final={fusion.final_score:.3f} thr={eff_threshold:.3f} "
-                        f"base_thr={fusion.threshold:.3f} "
-                        f"adapt={g['adaptive'].multiplier():.3f} "
-                        f"conv_mod={conv_state_mod:.3f} "
-                        f"score_a={float(rule_signal.score_a):.3f} "
-                        f"score_b={float(score_b):.3f} "
-                        f"hit={hit_level} "
-                        f"emb={'None' if batch_emb is None else 'ok'} "
-                        f"reason={suppressed_reason or 'below_threshold'} "
-                        f"kw_match={keyword_match_score:.3f} kw_added={keyword_added_score:.3f}",
-                    )
+            # else: 未触发分支（v0.3.17 起移除未触发 warning 日志，
+            # 用户反馈不需要判断失败日志；决策数据仍写入 decision_log，
+            # 可在 Dashboard 决策记录表查看。仅保留 LLM 调用失败/注入失败日志）
         except Exception as e:
             self._log("error", f"[ProSocial] run_batch 异常 group={group_id}: {e}")
 

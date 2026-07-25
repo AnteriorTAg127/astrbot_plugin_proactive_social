@@ -1,17 +1,18 @@
-"""test_v0_3_15.py —— v0.3.15 测试用例。
+"""test_v0_3_15.py —— v0.3.15 测试用例（v0.3.17 重写）。
 
-覆盖：
-- A. log_untriggered_enabled=True 时未触发日志正常输出
-- B. log_untriggered_enabled=False 时未触发日志不输出
-- C. ConfigStore.VALIDATORS 含 log_untriggered_enabled 校验器
+v0.3.15 原测试覆盖 log_untriggered_enabled 开关行为。v0.3.17 起未触发 warning
+日志已完全移除（用户反馈不需要判断失败日志），本测试改为验证移除效果：
+
+- A. 未触发场景不输出任何含 "未触发" 的 warning 日志（移除验证）
+- B. ConfigStore 不再包含 log_untriggered_enabled 配置项（移除验证）
 
 测试策略：
-- TC-A/TC-B 复用 test_v0_3_13.py 的 _make_scheduler + _seed_message 模式
+- TC-A 复用 test_v0_3_13.py 的 _make_scheduler + _seed_message 模式
   （inline 构造 SocialScheduler + mock_log 收集 warning），用高 base_threshold
-  强制走未触发分支，分别用 log_untriggered_enabled=True/False 跑 run_batch，
-  断言 ``_log`` 是否被以 "warning" 级别调用且消息含 "未触发"。
-- TC-C 直接断言 ``ConfigStore.VALIDATORS`` 含新键且类型为 bool。
-- 异步测试统一用 ``asyncio.run()`` 包装，不依赖 pytest-asyncio。
+  强制走未触发分支，断言 mock_log 未收到任何含 "未触发" 的 warning。
+- TC-B 直接断言 ConfigStore.DEFAULT_CONFIG 和 VALIDATORS 均不含
+  log_untriggered_enabled 键。
+- 异步测试统一用 asyncio.run() 包装，不依赖 pytest-asyncio。
 """
 
 from __future__ import annotations
@@ -106,8 +107,7 @@ def _set_interest(
     )
 
 
-def _run_untriggered_case(
-    *,
+def test_tc_a_untriggered_log_removed(
     mock_config,
     mock_llm,
     mock_embed,
@@ -116,14 +116,12 @@ def _run_untriggered_case(
     mock_log,
     tmp_data_dir,
     make_interest_data,
-    log_untriggered_enabled: bool,
-) -> list[tuple[str, str]]:
-    """跑一次 run_batch 未触发路径，返回 mock_log.calls 快照。
+):
+    """TC-A：未触发场景不输出任何含 "未触发" 的 warning 日志。
 
-    构造：高 base_threshold（2.0）+ 不命中关键词的普通消息 → final_score 必然
-    < threshold → 走 batch_pipeline.py 未触发 warning 分支。
+    v0.3.17 变更：未触发 warning 日志已完全移除（用户反馈不需要判断失败日志）。
+    决策数据仍写入 decision_log，可在 Dashboard 查看。
     """
-    mock_config["log_untriggered_enabled"] = log_untriggered_enabled
 
     async def _run():
         sched = _make_scheduler(
@@ -146,91 +144,26 @@ def _run_untriggered_case(
         await sched.run_batch("g1")
         return list(mock_log.calls)
 
-    return asyncio.run(_run())
-
-
-def test_tc_a_log_untriggered_enabled_true_logs(
-    mock_config,
-    mock_llm,
-    mock_embed,
-    mock_send,
-    mock_kv,
-    mock_log,
-    tmp_data_dir,
-    make_interest_data,
-):
-    """TC-A：log_untriggered_enabled=True（默认）时未触发日志正常输出。
-
-    断言：mock_log 收到至少一条 warning 级别且消息含 "未触发"。
-    """
-    calls = _run_untriggered_case(
-        mock_config=mock_config,
-        mock_llm=mock_llm,
-        mock_embed=mock_embed,
-        mock_send=mock_send,
-        mock_kv=mock_kv,
-        mock_log=mock_log,
-        tmp_data_dir=tmp_data_dir,
-        make_interest_data=make_interest_data,
-        log_untriggered_enabled=True,
-    )
-    warnings = [msg for lv, msg in calls if lv == "warning"]
-    untriggered = [w for w in warnings if "未触发" in w and "group=g1" in w]
-    assert len(untriggered) >= 1, (
-        f"log_untriggered_enabled=True 时应输出未触发 warning 日志，"
-        f"warnings={warnings}; all_calls={calls}"
-    )
-
-
-def test_tc_b_log_untriggered_enabled_false_no_log(
-    mock_config,
-    mock_llm,
-    mock_embed,
-    mock_send,
-    mock_kv,
-    mock_log,
-    tmp_data_dir,
-    make_interest_data,
-):
-    """TC-B：log_untriggered_enabled=False 时未触发日志不输出。
-
-    断言：mock_log 未收到任何含 "未触发" 的 warning 消息。
-    """
-    calls = _run_untriggered_case(
-        mock_config=mock_config,
-        mock_llm=mock_llm,
-        mock_embed=mock_embed,
-        mock_send=mock_send,
-        mock_kv=mock_kv,
-        mock_log=mock_log,
-        tmp_data_dir=tmp_data_dir,
-        make_interest_data=make_interest_data,
-        log_untriggered_enabled=False,
-    )
+    calls = asyncio.run(_run())
     warnings = [msg for lv, msg in calls if lv == "warning"]
     untriggered = [w for w in warnings if "未触发" in w and "group=g1" in w]
     assert len(untriggered) == 0, (
-        f"log_untriggered_enabled=False 时不应输出未触发 warning 日志，"
-        f"但找到 {untriggered}; warnings={warnings}; all_calls={calls}"
+        f"v0.3.17 未触发日志应已移除，但仍找到 {untriggered}; warnings={warnings}; "
+        f"all_calls={calls}"
     )
 
 
-def test_tc_c_config_store_has_validator():
-    """TC-C：ConfigStore.VALIDATORS 含 log_untriggered_enabled 校验器。
+def test_tc_b_config_store_no_log_untriggered_key():
+    """TC-B：ConfigStore 不再包含 log_untriggered_enabled 配置项。
 
-    v0.3.17 默认值变更：DEFAULT_CONFIG["log_untriggered_enabled"] 由 True 改为 False
-    （用户反馈不想要判断失败日志，需要时可开启）。原断言 is True 同步改为 is False。
+    v0.3.17 变更：log_untriggered_enabled 配置项从 DEFAULT_CONFIG 和 VALIDATORS
+    中移除（未触发日志已完全删除，开关不再需要）。
     """
     from core.storage.config_store import ConfigStore
 
-    assert "log_untriggered_enabled" in ConfigStore.VALIDATORS, (
-        "ConfigStore.VALIDATORS 应包含 log_untriggered_enabled 键"
+    assert "log_untriggered_enabled" not in ConfigStore.DEFAULT_CONFIG, (
+        "v0.3.17：log_untriggered_enabled 应从 DEFAULT_CONFIG 移除"
     )
-    typ, lo, hi = ConfigStore.VALIDATORS["log_untriggered_enabled"]
-    assert typ is bool, f"log_untriggered_enabled 类型应为 bool，实际为 {typ}"
-    assert lo is None, f"log_untriggered_enabled 下限应为 None，实际为 {lo}"
-    assert hi is None, f"log_untriggered_enabled 上限应为 None，实际为 {hi}"
-    # v0.3.17：DEFAULT_CONFIG 默认值由 True 改为 False
-    assert ConfigStore.DEFAULT_CONFIG.get("log_untriggered_enabled") is False, (
-        "ConfigStore.DEFAULT_CONFIG.log_untriggered_enabled 默认值应为 False（v0.3.17 变更）"
+    assert "log_untriggered_enabled" not in ConfigStore.VALIDATORS, (
+        "v0.3.17：log_untriggered_enabled 应从 VALIDATORS 移除"
     )

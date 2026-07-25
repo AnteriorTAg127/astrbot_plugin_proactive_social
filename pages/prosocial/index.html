@@ -1399,11 +1399,11 @@
 
       // ============ 配置字段定义（key 与后端 get_config_view 返回键一致）============
       // 分组：基础设置 / 阈值与权重 / 批次与冷却 / 调度与轮询 / 瞥眼与DRY / 双通道与融合 / 规则引擎 / 疲劳度 / 惯性窗口 / 回复关键词匹配
-      // 共 77 项普通参数（chat_provider_id 不在面板，留主面板原生 select_provider）
+      // 共 77 项普通参数（chat_provider_id / summary_provider_id 不在面板，留主面板原生 select_provider）
       // hint 取自 _conf_schema.json 的 description / hint。min/max 取自 ConfigStore.VALIDATORS。
       var CONFIG_GROUPS = [
 	        {
-	          id: "basic", label: "基础设置", doc: "基础设置控制插件的核心行为。enable 是总开关，关闭后插件完全停止。dry_run 开启后决策流程正常执行但不发送消息，适合调试。人设描述(persona_text)决定机器人的兴趣方向与说话风格，修改后自动触发兴趣重建。",
+	          id: "basic", label: "基础设置", doc: "基础设置控制插件的核心行为。enable 是总开关，关闭后插件完全停止。dry_run 开启后决策流程正常执行但不发送消息，适合调试。人设描述(persona_text)决定机器人的兴趣方向与说话风格，修改后自动触发兴趣重建。注：聊天模型(chat_provider_id)/摘要副模型(summary_provider_id) 不在本面板配置，请在 AstrBot 主面板原生 select_provider 下拉中选择；summary_provider_id 留空时回退到 chat_provider_id（主模型），建议配置为成本较低的模型以降低高频主动触发场景的 LLM 开销。",
 	          fields: [
             { key: "enable", label: "插件总开关", type: "bool", hint: "插件总开关" },
             { key: "dry_run", label: "DRY_RUN 干运行", type: "bool", hint: "开启后决策流程全部正常执行，但不生成、不发送消息" },
@@ -1580,7 +1580,6 @@
             { key: "filter_short_msg_len", label: "超短消息长度阈值", type: "int", min: 1, max: 20, hint: "规则 A 短消息包含判定 + 规则 E 超短消息判定的长度上限" },
             { key: "filter_burst_count", label: "重复刷屏条数阈值", type: "int", min: 2, max: 100, hint: "规则 C：同用户在时间窗口内发送 ≥ N 条相同消息触发刷屏过滤" },
             { key: "filter_burst_window", label: "重复刷屏时间窗口(秒)", type: "int", min: 1, max: 3600, hint: "规则 C 时间窗口大小（秒）。重启清空，不持久化" },
-            { key: "log_untriggered_enabled", label: "未触发日志开关", type: "bool", hint: "关闭后不再输出「run_batch: 未触发」warning 日志（默认关闭，减少日志噪音）；需要排查时可开启" },
           ]
         },
         {
@@ -2537,8 +2536,8 @@
           + '<li><strong>群白名单</strong> <code>group_mode</code>/<code>group_whitelist</code></li>'
           + '<li><strong>adaptive 状态</strong>（每群 <code>mult</code> 倍率 + <code>window_rate</code> '
           + '窗口触发率 + <code>samples</code> 样本数）</li>'
-          + '<li><strong>provider 名称</strong>（<code>chat_provider_id</code>/<code>embedding_provider_id</code> '
-          + '解析为人类可读的 provider 名）</li>'
+          + '<li><strong>provider 名称</strong>（<code>chat_provider_id</code>/<code>embedding_provider_id</code>/<code>summary_provider_id</code> '
+          + '解析为人类可读的 provider 名；<code>summary_provider_id</code> 为 v0.3.17 新增摘要副模型，留空回退主模型）</li>'
           + '<li><strong>近期决策统计</strong>（最近 200 条：触发率/得分分布/五因子均衡/疲劳/抑制原因）</li>'
           + '</ul>'
           + 'LLM 输出三段建议：<code>suggested_patch</code>（标量配置）/ '

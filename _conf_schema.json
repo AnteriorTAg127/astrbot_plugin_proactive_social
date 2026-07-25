@@ -11,5 +11,11 @@
     "type": "string",
     "default": "",
     "hint": "主动生成用 Embedding Provider 的 ID；留空则自动选择第一个可用的 Embedding Provider。可在 Dashboard「导出」中查看已配置的 Embedding Provider ID"
+  },
+  "summary_provider_id": {
+    "description": "摘要副模型 ID",
+    "type": "string",
+    "default": "",
+    "hint": "长窗口摘要用副模型（v0.3.17）；留空则回退到「聊天模型」（主模型）。建议配置为成本较低的模型以降低开销"
   }
 }

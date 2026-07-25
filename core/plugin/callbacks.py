@@ -2,8 +2,9 @@
 
 职责：
 1. ``_log``：统一日志回调，包装 AstrBot ``logger``，加 ``[ProSocial]`` 前缀。
-2. ``_make_llm_fn`` / ``_make_embed_fn`` / ``_make_send_fn`` / ``_make_inject_fn``：
-   构造 scheduler 所需的 4 个注入回调，封装 AstrBot 的 LLM / 嵌入 / 发送 / 管线注入能力。
+2. ``_make_llm_fn`` / ``_make_summary_llm_fn`` / ``_make_embed_fn`` / ``_make_send_fn`` /
+   ``_make_inject_fn``：构造 scheduler 所需的 5 个注入回调，封装 AstrBot 的 LLM /
+   嵌入 / 发送 / 管线注入能力（v0.3.17 新增 ``_make_summary_llm_fn`` 长窗口摘要副模型）。
 
 设计要点：
 - ``CallbacksMixin`` 不定义 ``__init__``，避免干扰 ``ProSocialPlugin`` 主类初始化。
@@ -25,9 +26,10 @@ _NO_PROACTIVE_PLATFORMS = {"qq_official", "qq_official_webhook"}
 class CallbacksMixin:
     """注入回调构造 mixin（模块 B）。
 
-    提供 ``_log`` 统一日志回调 + 4 个回调工厂方法（llm_fn / embed_fn / send_fn /
-    inject_fn），由 ``ProSocialPlugin`` 多继承混入。``__init__`` 不定义，避免干扰
-    主类初始化。
+    提供 ``_log`` 统一日志回调 + 5 个回调工厂方法（llm_fn / summary_llm_fn /
+    embed_fn / send_fn / inject_fn），由 ``ProSocialPlugin`` 多继承混入。
+    ``__init__`` 不定义，避免干扰主类初始化。v0.3.17 新增 ``_make_summary_llm_fn``
+    用于长窗口摘要副模型。
 
     依赖的实例属性（由 ``ProSocialPlugin`` 提供）：
     - ``self.config`` / ``self.context``：AstrBot 配置与上下文。
@@ -91,6 +93,53 @@ class CallbacksMixin:
                 return ""
 
         return llm_fn
+
+    def _make_summary_llm_fn(self):
+        """v0.3.17：构造 summary_llm_fn(prompt) -> str：长窗口摘要专用副模型。
+
+        与 _make_llm_fn 的区别：
+        - 优先读取 ``summary_provider_id``（副模型），留空时回退到 ``chat_provider_id``（主模型）
+        - 仍直连 context.llm_generate()，不被 STR 追踪（与 _make_llm_fn 一致）
+        - 仅用于 batch_pipeline 长窗口摘要场景（低频、对推理要求不高），降低成本
+        """
+
+        async def summary_llm_fn(prompt: str) -> str:
+            try:
+                # 1. 优先读副模型 summary_provider_id
+                prov_id = str(self.config.get("summary_provider_id", "") or "")
+                # 2. 留空回退主模型 chat_provider_id
+                if not prov_id:
+                    prov_id = str(self.config.get("chat_provider_id", "") or "")
+                # 3. 仍为空 → 全局默认 chat provider
+                if not prov_id:
+                    try:
+                        prov = self.context.get_using_provider(None)
+                        if prov is not None:
+                            prov_id = prov.meta().id
+                    except Exception:
+                        prov = None
+                # 4. 再退到第一个 chat provider
+                if not prov_id:
+                    provs = self.context.get_all_providers()
+                    if provs:
+                        try:
+                            prov_id = provs[0].meta().id
+                        except Exception:
+                            prov_id = ""
+                if not prov_id:
+                    self._log(
+                        "warning", "summary_llm_fn: 无可用 chat provider，跳过摘要生成"
+                    )
+                    return ""
+                resp = await self.context.llm_generate(
+                    chat_provider_id=prov_id, prompt=prompt
+                )
+                return resp.completion_text or ""
+            except Exception as e:
+                self._log("warning", f"summary_llm_fn 调用失败: {e}")
+                return ""
+
+        return summary_llm_fn
 
     def _make_embed_fn(self):
         """构造 embed_fn(texts) -> list[list[float]]：解析 embedding provider 并批量嵌入。"""

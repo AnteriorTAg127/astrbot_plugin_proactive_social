@@ -68,6 +68,8 @@ class SocialScheduler(BatchPipelineMixin, BotEventsMixin, AutotuneStatsMixin):
         interest_mgr: InterestManager,
         send_fn: Callable[[str, str], Awaitable[bool]],
         llm_fn: Callable[[str], Awaitable[str]],
+        # v0.3.17：长窗口摘要副模型 fn（None 时回退到 llm_fn）
+        summary_llm_fn: Callable[[str], Awaitable[str]] | None = None,
         embed_fn: Callable[[list[str]], Awaitable[list[list[float]]]],
         rate_limiter: TokenBucketRateLimiter,
         kv_get_fn: Callable[[str, Any], Awaitable[Any]],
@@ -87,6 +89,8 @@ class SocialScheduler(BatchPipelineMixin, BotEventsMixin, AutotuneStatsMixin):
         self._interest_mgr = interest_mgr
         self._send_fn = send_fn
         self._llm_fn = llm_fn
+        # v0.3.17：长窗口摘要副模型 fn；None 时 batch_pipeline 回退到 self._llm_fn
+        self._summary_llm_fn = summary_llm_fn if summary_llm_fn is not None else llm_fn
         self._embed_fn = embed_fn
         self._rate_limiter = rate_limiter
         self._kv_get = kv_get_fn
@@ -768,6 +772,17 @@ class SocialScheduler(BatchPipelineMixin, BotEventsMixin, AutotuneStatsMixin):
             return await self._llm_fn(prompt)
         except Exception as e:
             self._log("warning", f"[ProSocial] _llm 失败: {e}")
+            return None
+
+    async def _summary_llm(self, prompt: str) -> str | None:
+        """v0.3.17：包 summary_llm_fn，失败 log warning 返回 None。
+
+        summary_llm_fn 在 __init__ 中已保证非 None（None 时回退到 _llm_fn）。
+        """
+        try:
+            return await self._summary_llm_fn(prompt)
+        except Exception as e:
+            self._log("warning", f"[ProSocial] _summary_llm 失败: {e}")
             return None
 
     async def _send(self, umo: str, text: str) -> bool:

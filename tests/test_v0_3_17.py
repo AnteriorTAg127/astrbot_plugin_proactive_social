@@ -1,10 +1,13 @@
 """test_v0_3_17.py —— v0.3.17 测试用例。
 
 覆盖：
-- A. ConfigStore.DEFAULT_CONFIG["log_untriggered_enabled"] == False
+- A. ConfigStore 不再含 log_untriggered_enabled（v0.3.17 增量：未触发日志完全移除）
 - B. on_llm_request 钩子 prosocial: 前缀 msg_id 丢失 hint 时打 warning
 - C. on_llm_request 钩子成功注入 hint 时打 info
 - D. on_llm_request 钩子非 prosocial 消息无 hint 不打日志
+- E. SPECIAL_KEYS 含 summary_provider_id（v0.3.17 主/副模型分离）
+- F. summary_llm_fn 留空时回退主模型 chat_provider_id
+- G. summary_llm_fn 非空时用副模型 summary_provider_id
 
 测试策略：
 - TC-A 直接断言 ConfigStore.DEFAULT_CONFIG 默认值。
@@ -265,11 +268,15 @@ def _make_req():
 
 
 def test_tc_a_log_untriggered_default_false():
-    """TC-A：log_untriggered_enabled 默认值为 False（v0.3.17 变更）。"""
+    """TC-A：log_untriggered_enabled 已从 ConfigStore 移除（v0.3.17 增量）。"""
     from core.storage.config_store import ConfigStore
 
-    assert ConfigStore.DEFAULT_CONFIG.get("log_untriggered_enabled") is False, (
-        "v0.3.17：log_untriggered_enabled 默认值应为 False（用户反馈不想要判断失败日志）"
+    # v0.3.17 增量：未触发 warning 日志完全移除，配置项也一并移除
+    assert "log_untriggered_enabled" not in ConfigStore.DEFAULT_CONFIG, (
+        "v0.3.17：log_untriggered_enabled 应从 DEFAULT_CONFIG 移除（未触发日志已删除）"
+    )
+    assert "log_untriggered_enabled" not in ConfigStore.VALIDATORS, (
+        "v0.3.17：log_untriggered_enabled 应从 VALIDATORS 移除"
     )
 
 
@@ -375,4 +382,99 @@ def test_tc_d_on_llm_request_non_prosocial_no_log(mock_log):
     # _log 不应被调用
     assert mock_log.call_count == 0, (
         f"非 prosocial 消息无 hint 时不应打任何日志，实际 calls={mock_log.calls}"
+    )
+
+
+# ======================================================================
+# E. SPECIAL_KEYS 含 summary_provider_id（v0.3.17 主模型/副模型分离）
+# ======================================================================
+
+
+def test_tc_e_special_keys_contains_summary_provider_id():
+    """TC-E：SPECIAL_KEYS 含 summary_provider_id（v0.3.17）。
+
+    断言 ConfigStore.SPECIAL_KEYS frozenset 包含 "summary_provider_id"，
+    保证该键由 AstrBotConfig 原生承载，不走 ConfigStore.set_many。
+    """
+    from core.storage.config_store import SPECIAL_KEYS
+
+    assert "summary_provider_id" in SPECIAL_KEYS, (
+        f"v0.3.17：SPECIAL_KEYS 应含 'summary_provider_id'，实际 SPECIAL_KEYS={SPECIAL_KEYS}"
+    )
+
+
+# ======================================================================
+# F. summary_llm_fn：summary_provider_id 为空时回退 chat_provider_id
+# ======================================================================
+
+
+def test_tc_f_summary_llm_fn_falls_back_to_chat_provider_when_empty(mock_log):
+    """TC-F：summary_provider_id 为空时 summary_llm_fn 回退 chat_provider_id。
+
+    构造：config = {"summary_provider_id": "", "chat_provider_id": "main-prov"}，
+    mock context.llm_generate 返回固定 completion_text。
+    断言：llm_generate 被以 chat_provider_id="main-prov"（主模型）调用。
+    """
+    from unittest.mock import AsyncMock
+
+    ProSocialPlugin = _load_main_prosocial_plugin()
+    plugin = ProSocialPlugin.__new__(ProSocialPlugin)
+    plugin._log = mock_log
+    plugin.config = {"summary_provider_id": "", "chat_provider_id": "main-prov"}
+    mock_resp = types.SimpleNamespace(completion_text="摘要内容")
+    plugin.context = types.SimpleNamespace(
+        llm_generate=AsyncMock(return_value=mock_resp)
+    )
+
+    summary_llm_fn = plugin._make_summary_llm_fn()
+    result = asyncio.run(summary_llm_fn("test prompt"))
+
+    assert result == "摘要内容", (
+        f"summary_llm_fn 应返回 completion_text，实际 result={result!r}"
+    )
+    plugin.context.llm_generate.assert_awaited_once()
+    call_kwargs = plugin.context.llm_generate.await_args.kwargs
+    assert call_kwargs.get("chat_provider_id") == "main-prov", (
+        f"summary_provider_id 为空时应回退到 chat_provider_id='main-prov'，"
+        f"实际 call_kwargs={call_kwargs}"
+    )
+
+
+# ======================================================================
+# G. summary_llm_fn：summary_provider_id 非空时用副模型
+# ======================================================================
+
+
+def test_tc_g_summary_llm_fn_uses_summary_provider_when_set(mock_log):
+    """TC-G：summary_provider_id 非空时 summary_llm_fn 用副模型。
+
+    构造：config = {"summary_provider_id": "cheap-prov", "chat_provider_id": "main-prov"}，
+    mock context.llm_generate 返回固定 completion_text。
+    断言：llm_generate 被以 chat_provider_id="cheap-prov"（副模型）调用。
+    """
+    from unittest.mock import AsyncMock
+
+    ProSocialPlugin = _load_main_prosocial_plugin()
+    plugin = ProSocialPlugin.__new__(ProSocialPlugin)
+    plugin._log = mock_log
+    plugin.config = {
+        "summary_provider_id": "cheap-prov",
+        "chat_provider_id": "main-prov",
+    }
+    mock_resp = types.SimpleNamespace(completion_text="副模型摘要")
+    plugin.context = types.SimpleNamespace(
+        llm_generate=AsyncMock(return_value=mock_resp)
+    )
+
+    summary_llm_fn = plugin._make_summary_llm_fn()
+    result = asyncio.run(summary_llm_fn("test prompt"))
+
+    assert result == "副模型摘要", (
+        f"summary_llm_fn 应返回 completion_text，实际 result={result!r}"
+    )
+    plugin.context.llm_generate.assert_awaited_once()
+    call_kwargs = plugin.context.llm_generate.await_args.kwargs
+    assert call_kwargs.get("chat_provider_id") == "cheap-prov", (
+        f"summary_provider_id 非空时应使用副模型 'cheap-prov'，"
+        f"实际 call_kwargs={call_kwargs}"
     )

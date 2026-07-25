@@ -12,7 +12,8 @@ core 子模块（formatting / migration / callbacks / autotune / web_bridge / co
 4. ``_config_getter`` / ``_kv_get`` / ``_kv_set``：配置与 KV 读写回调。
 
 已迁出的职责（经 mixin 经 MRO 在 self 上访问）：
-- CallbacksMixin：``_log`` / ``_make_llm_fn`` / ``_make_embed_fn`` / ``_make_send_fn`` / ``_make_inject_fn``
+- CallbacksMixin：``_log`` / ``_make_llm_fn`` / ``_make_summary_llm_fn`` / ``_make_embed_fn`` /
+  ``_make_send_fn`` / ``_make_inject_fn``（v0.3.17 新增 ``_make_summary_llm_fn`` 长窗口摘要副模型）
 - TuneMixin：LLM 诊断调参（``llm_autotune`` / ``run_autotune`` 等 11 个方法）
 - WebBridgeMixin：Web API 注册与 WebBridge 鸭子接口（12 个方法）
 - CommandsMixin：``/prosocial`` 指令组（9 个 ADMIN 子指令）
@@ -169,6 +170,7 @@ class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, 
         self.scheduler: SocialScheduler | None = None
         # llm_fn / embed_fn 存为属性，供 persona reload 与 on_llm_request 钩子复用
         self._llm_fn = None
+        self._summary_llm_fn = None  # v0.3.17：长窗口摘要副模型 fn
         self._embed_fn = None
         # v0.2.8 F1：平台 bot self_id 缓存——on_group_message 收集，inject_fn 取用。
         # key 为平台实例 id（event.get_platform_id() / umo 首段 / meta().id，三者一致），
@@ -241,6 +243,9 @@ class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, 
                 self._log("warning", f"tune_limiter 恢复失败: {e}")
 
             self._llm_fn = self._make_llm_fn()
+            self._summary_llm_fn = (
+                self._make_summary_llm_fn()
+            )  # v0.3.17：长窗口摘要副模型
             self._embed_fn = self._make_embed_fn()
 
             self.scheduler = SocialScheduler(
@@ -248,6 +253,8 @@ class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, 
                 interest_mgr=self.interest_mgr,
                 send_fn=self._make_send_fn(),
                 llm_fn=self._llm_fn,
+                # v0.3.17：长窗口摘要副模型 fn（None 时 scheduler 内回退到 llm_fn）
+                summary_llm_fn=self._summary_llm_fn,
                 embed_fn=self._embed_fn,
                 rate_limiter=self.rate_limiter,
                 kv_get_fn=self._kv_get,

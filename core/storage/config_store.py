@@ -34,7 +34,9 @@ from pathlib import Path
 import aiosqlite
 
 # 由 AstrBotConfig 原生承载的特殊选择器键（ConfigStore 不管理这些，主面板原生渲染）
-SPECIAL_KEYS = frozenset({"chat_provider_id", "embedding_provider_id"})
+SPECIAL_KEYS = frozenset(
+    {"chat_provider_id", "embedding_provider_id", "summary_provider_id"}
+)
 
 
 class ConfigStore:
@@ -185,8 +187,6 @@ class ConfigStore:
         "filter_short_msg_len": 2,
         "filter_burst_count": 3,
         "filter_burst_window": 10,
-        # --- v0.3.15 未触发日志开关（v0.3.17 默认 False：用户反馈不想要判断失败日志）---
-        "log_untriggered_enabled": False,
     }
 
     # 类型/范围校验表：(类型, 下限, 上限)；None 表示不校验该侧。
@@ -290,8 +290,8 @@ class ConfigStore:
         "filter_short_msg_len": (int, 1, 20),
         "filter_burst_count": (int, 2, 100),
         "filter_burst_window": (int, 1, 3600),
-        # v0.3.15 未触发日志开关
-        "log_untriggered_enabled": (bool, None, None),
+        # v0.3.15 未触发日志开关（v0.3.17 起移除：用户反馈不需要判断失败日志）
+        # "log_untriggered_enabled": (bool, None, None),
     }
 
     # list 类型键（校验时 isinstance list）；schedule 单独特判 dict 列表

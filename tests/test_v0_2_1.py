@@ -71,14 +71,18 @@ def test_default_config_schedule_no_template_key():
 
 
 def test_special_keys_excludes_chat_provider():
-    """验收 #4/#7：SPECIAL_KEYS 含 chat_provider_id 和 embedding_provider_id，且不在 DEFAULT_CONFIG。
+    """验收 #4/#7：SPECIAL_KEYS 含 chat_provider_id / embedding_provider_id / summary_provider_id，且不在 DEFAULT_CONFIG。
 
-    ConfigStore 不管理特殊选择器；chat_provider_id / embedding_provider_id
-    由 AstrBotConfig 原生承载，``_config_getter`` 合并两源时叠加。
+    ConfigStore 不管理特殊选择器；chat_provider_id / embedding_provider_id /
+    summary_provider_id（v0.3.17 新增）由 AstrBotConfig 原生承载，
+    ``_config_getter`` 合并两源时叠加。
     """
-    assert SPECIAL_KEYS == frozenset({"chat_provider_id", "embedding_provider_id"})
+    assert SPECIAL_KEYS == frozenset(
+        {"chat_provider_id", "embedding_provider_id", "summary_provider_id"}
+    )
     assert "chat_provider_id" not in ConfigStore.DEFAULT_CONFIG
     assert "embedding_provider_id" not in ConfigStore.DEFAULT_CONFIG
+    assert "summary_provider_id" not in ConfigStore.DEFAULT_CONFIG
 
 
 # ======================================================================

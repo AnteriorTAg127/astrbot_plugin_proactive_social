@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **决策记录复制参数 + 发送失败日志 + 未触发日志默认关闭（v0.3.17）**：Dashboard 决策记录每行新增「📋 复制参数」按钮（复制完整决策参数 JSON 供调试）；`on_llm_request` 钩子补充 hint 丢失 warning + 成功注入 info 日志（修复 v0.2.8 起"上下文没正确注入"无日志盲点）；`log_untriggered_enabled` 默认值 True → False（用户反馈不想要判断失败日志，需要时可开启）
+- **决策记录复制参数 + 发送失败日志 + 未触发日志移除 + 主副模型分离（v0.3.17）**：Dashboard 决策记录每行新增「📋 复制参数」按钮（复制完整决策参数 JSON 供调试）；`on_llm_request` 钩子补充 hint 丢失 warning + 成功注入 info 日志（修复 v0.2.8 起"上下文没正确注入"无日志盲点）；**未触发 warning 日志完全移除**（用户反馈不需要判断失败日志，决策数据仍写入 decision_log 可在 Dashboard 查看，仅保留 LLM 调用失败/注入失败日志）；主模型/副模型分离：新增 `summary_provider_id` 配置项，长窗口摘要走副模型（留空回退主模型），降低高频主动触发场景 LLM 成本
 - **conversation_state 修复单条消息误判 monologue + 删除主配置重复项（v0.3.16）**：修复单条用户消息 `is_monologue` 误判（max_ratio=1.0>=0.9）导致 conv_mod=1.3 异常收紧阈值的问题；删除 `_conf_schema.json` 中 7 项与 Dashboard「批次与输入过滤」面板重复的配置项（filter_*/log_untriggered_enabled），仅保留 chat_provider_id + embedding_provider_id
 - **触发词手动输入 + 未触发日志开关（v0.3.15）**：触发词管理卡片强/弱触发词 chip 列表下方各新增输入框，回车或「+」按钮即添加为椭圆形 chip（自动去重）；新增 `log_untriggered_enabled` 配置项（默认 true），关闭后 `run_batch: 未触发` warning 日志不再输出，减少日志噪音
 - **触发词手动填充 + chip 列表删减（v0.3.14）**：Dashboard 新增「触发词管理」分组，提供「🔄 从兴趣关键词填充」按钮（带 top_n 输入，默认 3）+ 强/弱触发词 chip 列表（每个 chip 可单独删除）。新增 POST /prosocial/wakeup_words/derive API，强制覆盖触发词列表（绕过 v0.3.13 自动填充的 interest_mgr 加载时序问题）。Web API handler 总数 16 → 17
