@@ -4,6 +4,7 @@
 
 ## 功能
 
+- **conversation_state 修复单条消息误判 monologue + 删除主配置重复项（v0.3.16）**：修复单条用户消息 `is_monologue` 误判（max_ratio=1.0>=0.9）导致 conv_mod=1.3 异常收紧阈值的问题；删除 `_conf_schema.json` 中 7 项与 Dashboard「批次与输入过滤」面板重复的配置项（filter_*/log_untriggered_enabled），仅保留 chat_provider_id + embedding_provider_id
 - **触发词手动输入 + 未触发日志开关（v0.3.15）**：触发词管理卡片强/弱触发词 chip 列表下方各新增输入框，回车或「+」按钮即添加为椭圆形 chip（自动去重）；新增 `log_untriggered_enabled` 配置项（默认 true），关闭后 `run_batch: 未触发` warning 日志不再输出，减少日志噪音
 - **触发词手动填充 + chip 列表删减（v0.3.14）**：Dashboard 新增「触发词管理」分组，提供「🔄 从兴趣关键词填充」按钮（带 top_n 输入，默认 3）+ 强/弱触发词 chip 列表（每个 chip 可单独删除）。新增 POST /prosocial/wakeup_words/derive API，强制覆盖触发词列表（绕过 v0.3.13 自动填充的 interest_mgr 加载时序问题）。Web API handler 总数 16 → 17
 - **`_cooldown_ratio` 语义修正（v0.3.13）**：原算法"窗口内 bot 消息占比"会反向惩罚相关话题（bot 在相关话题中正常参与 → 占比高 → cooldown 因子拉负 s_int 贡献）；改为"窗口内 bot **连续独白**占比"：从 cooldown_window 末尾向前统计连续 is_bot=True 条数，用户发言打断即归零，不再误伤相关话题

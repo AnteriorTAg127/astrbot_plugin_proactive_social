@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.16] - 2026-07-25
+
+### Fixed
+- **conversation_state 单条消息误判 monologue（v0.3.16）**：原 `is_monologue` 判定仅检查 `non_bot` 非空，当窗口内仅 1 条用户消息时 `max_ratio=1/1=1.0 >= 0.9`（monologue_ratio），误判为 monologue → `appropriateness -= 0.3` → `appropriateness=0.0` → `modifier=1.3`，导致 `eff_threshold = base_thr × 1.0 × 1.3` 异常收紧。修复：`non_bot < 2` 时 appropriateness 基线取 0.5（neutral），跳过 monologue/argument 减分项，仅 has_question/bot_turn 可加分。用户反馈日志（`final=0.787 thr=0.946 base_thr=0.728 conv_mod=1.300 score_a=1.000`）即为此问题——score_a 满分但 conv_mod=1.3 把阈值拉到 0.946 导致未触发。
+
+### Changed
+- **删除 _conf_schema.json 中与 Web 面板重复的配置项（v0.3.16）**：`filter_enabled`/`filter_blacklist`/`filter_meaningless_phrases`/`filter_short_msg_len`/`filter_burst_count`/`filter_burst_window`/`log_untriggered_enabled` 7 项与 Dashboard「批次与输入过滤」面板完全重复，删除主插件配置以避免歧义。`ConfigStore.DEFAULT_CONFIG`/`VALIDATORS`/`conftest.default_config` 保留这些键（运行时配置存储，非 schema）。`_conf_schema.json` 仅保留 `chat_provider_id`（含 `_special`）和 `embedding_provider_id`。
+- 插件版本 v0.3.15 → v0.3.16（metadata.yaml / main.py @register / index.html header 三处同步）
+
+### Notes
+- 3 项 v0.3.16 单元测试全过，零回归
+- _conf_schema.json 仅影响 AstrBot 主面板配置 UI 显示，Dashboard 配置面板和运行时 ConfigStore 不受影响
+- conversation_state 单条消息修复后，单条用户消息 modifier=1.0（neutral），不再异常收紧阈值
+
 ## [0.3.15] - 2026-07-25
 
 ### Added

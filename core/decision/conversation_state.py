@@ -90,8 +90,10 @@ class ConversationStateEvaluator:
             )
 
             # is_monologue：同一 user_id（排除 bot）占比 ≥ monologue_ratio
+            # v0.3.16：要求 non_bot 消息数 ≥ 2 才判定，避免单条消息误判
+            # （1 条消息 max_ratio=1/1=1.0 必然 >= monologue_ratio，但单条不构成"自言自语"）
             is_monologue = False
-            if non_bot:
+            if len(non_bot) >= 2:
                 user_counts: dict[str, int] = {}
                 for m in non_bot:
                     user_counts[m.user_id] = user_counts.get(m.user_id, 0) + 1
@@ -131,18 +133,29 @@ class ConversationStateEvaluator:
                 bot_turn = (now - last_msg.ts) <= 5.0
 
             # appropriateness 综合计算（clamp [0.0, 1.0]）
-            appropriateness = 0.0
-            if has_question:
-                appropriateness += 0.3
-            if bot_turn:
-                appropriateness += 0.3
-            if is_casual_chat:
-                appropriateness += 0.2
-            if is_monologue:
-                appropriateness -= 0.3
-            if is_argument:
-                appropriateness -= 0.5
-            appropriateness = max(0.0, min(1.0, appropriateness))
+            # v0.3.16：non_bot < 2 时信号不足，基线取 0.5（neutral），仅
+            # has_question/bot_turn 可加分，跳过 monologue/argument 减分项，
+            # 避免单条用户消息被误判收紧阈值（modifier=1.3）
+            if len(non_bot) < 2:
+                appropriateness = 0.5
+                if has_question:
+                    appropriateness += 0.3
+                if bot_turn:
+                    appropriateness += 0.3
+                appropriateness = max(0.0, min(1.0, appropriateness))
+            else:
+                appropriateness = 0.0
+                if has_question:
+                    appropriateness += 0.3
+                if bot_turn:
+                    appropriateness += 0.3
+                if is_casual_chat:
+                    appropriateness += 0.2
+                if is_monologue:
+                    appropriateness -= 0.3
+                if is_argument:
+                    appropriateness -= 0.5
+                appropriateness = max(0.0, min(1.0, appropriateness))
 
             # modifier = 1.0 + (0.5 - appropriateness) * 0.6
             modifier = 1.0 + (0.5 - appropriateness) * 0.6
