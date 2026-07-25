@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.14] - 2026-07-25
+
+### Added
+- **触发词管理卡片（v0.3.14）** —— Dashboard 新增「触发词管理」分组，位于「规则引擎」分组上方，包含「🔄 从兴趣关键词填充」按钮（带 top_n 输入）+ 强/弱触发词 chip 列表（每个 chip 可单独删除）。新增 `POST /prosocial/wakeup_words/derive` Web API（handler 总数 16 → 17）。`WebBridgeMixin.derive_wakeup_words_view(force=True, top_n=3)` 强制覆盖用户已自定义的触发词列表（绕过 v0.3.13 自动填充在 interest_mgr 未加载时无法触发的时序问题）。
+
+### Changed
+- 插件版本 v0.3.13 → v0.3.14（`metadata.yaml` / `main.py` @register / `pages/prosocial/index.html` header 三处同步）；`build_handlers` docstring「16 个」→「17 个」。
+
+### Notes
+- 6 项 v0.3.14 单元测试全过；不修改 v0.3.13 自动填充逻辑（自动填充仍受 interest_mgr 加载时序限制，用户可通过新按钮手动触发）；chip 删除路径复用既有 `POST /prosocial/config` API，与 textarea 编辑语义一致。
+
 ## [0.3.13] - 2026-07-25
 
 ### Fixed

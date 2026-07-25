@@ -981,13 +981,29 @@
         color: var(--subtle); font-style: italic; padding: 8px 0;
         font-size: 12px; text-align: center;
       }
+      /* v0.3.14：触发词管理卡片样式 */
+      .wakeup-mgr-controls { display:flex; align-items:center; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+      .wakeup-section { margin-bottom:12px; }
+      .wakeup-section-title { font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text); }
+      .wakeup-count { color:var(--muted); font-weight:normal; font-size:12px; }
+      .chip-list { display:flex; flex-wrap:wrap; gap:6px; min-height:32px; padding:8px; background:var(--bg-elev); border-radius:6px; border:1px dashed var(--border); }
+      .chip-list:empty::before { content:"（空）"; color:var(--muted); font-size:12px; align-self:center; }
+      .chip { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; background:var(--card); border:1px solid var(--border); border-radius:12px; font-size:12px; }
+      .chip.strong { border-color:var(--ok); color:var(--ok); }
+      .chip.weak { border-color:var(--accent); color:var(--accent); }
+      .chip-remove { cursor:pointer; color:var(--muted); font-weight:bold; padding:0 2px; }
+      .chip-remove:hover { color:var(--err); }
+      .cfg-group-header { padding:10px 14px; border-bottom:1px solid var(--border); }
+      .cfg-group-label { font-size:14px; font-weight:600; color:var(--text); }
+      .cfg-group-body { padding:14px; }
+      .cfg-group-doc { font-size:12px; color:var(--muted); margin:0 0 12px 0; line-height:1.6; }
     </style>
   </head>
   <body>
     <header>
       <div class="brand">
         <div class="logo">PS</div>
-        <h1>主动社交<span class="sub">任务控制台 v0.3.13</span></h1>
+        <h1>主动社交<span class="sub">任务控制台 v0.3.14</span></h1>
       </div>
       <span class="meta" id="lastRefresh">未刷新</span>
       <span id="errBanner"></span>
@@ -1463,6 +1479,13 @@
             { key: "dynamic_alpha_wake", label: "强唤醒/@ 时的 α", type: "float", min: 0, max: 1, step: 0.01, hint: "消息含强唤醒词或 @Bot 时的 α" },
             { key: "dynamic_alpha_short_expect", label: "短消息+期待时的 α", type: "float", min: 0, max: 1, step: 0.01, hint: "短消息（≤8 字）且处于期待回复时的 α" },
           ]
+        },
+        {
+          id: "wakeup_mgr",
+          label: "触发词管理",
+          doc: "从兴趣关键词与人设文本子串匹配，自动推导强/弱触发词。强触发词命中即高权重直出（前 top_n 个），其余入弱触发词。可手动删除单个词。",
+          custom_render: "wakeup_mgr",
+          fields: []
         },
         {
           id: "rule", label: "规则引擎", doc: "规则通道A通过关键词匹配、疑问信号检测等方式快速判断是否需要回复。强唤醒词命中即高权重直出，弱语境唤醒词需额外达到语境阈值。疑问检测识别公开求助/排障等信号。最终得分归一化到 [0,1]。",
@@ -1973,6 +1996,34 @@
 	        CONFIG_GROUPS.forEach(function (grp) {
 	          var active = grp.id === currentCfgTab ? " active" : "";
 	          html += '<div class="cfg-group' + active + '" data-group="' + grp.id + '">';
+	          // v0.3.14：custom_render 分支（触发词管理卡片用自定义 HTML）
+	          if (grp.custom_render === "wakeup_mgr") {
+	            html += '<div class="cfg-group-header">'
+	              + '<span class="cfg-group-label">' + escapeHtml(grp.label) + '</span>'
+	              + '</div>';
+	            html += '<div class="cfg-group-body">';
+	            if (grp.doc) {
+	              html += '<p class="cfg-group-doc">' + escapeHtml(grp.doc) + '</p>';
+	            }
+	            html += '<div class="wakeup-mgr-controls">'
+	              + '<label>强触发词上限 top_n：'
+	              + '<input type="number" id="wakeup_top_n" min="1" max="20" value="3" style="width:60px;" />'
+	              + '</label>'
+	              + '<button class="btn" id="wakeup_derive_btn" style="background:var(--ok);color:#fff;">🔄 从兴趣关键词填充</button>'
+	              + '<span id="wakeup_derive_status" style="margin-left:8px;font-size:12px;color:var(--muted);"></span>'
+	              + '</div>';
+	            html += '<div class="wakeup-section">'
+	              + '<div class="wakeup-section-title">强唤醒词 <span id="wakeup_strong_count" class="wakeup-count">(0)</span></div>'
+	              + '<div id="wakeup_strong_chips" class="chip-list"></div>'
+	              + '</div>';
+	            html += '<div class="wakeup-section">'
+	              + '<div class="wakeup-section-title">弱语境唤醒词 <span id="wakeup_weak_count" class="wakeup-count">(0)</span></div>'
+	              + '<div id="wakeup_weak_chips" class="chip-list"></div>'
+	              + '</div>';
+	            html += '</div>';
+	            html += '</div>';
+	            return;
+	          }
 	          html += '<div class="cfg-grid">';
 	          grp.fields.forEach(function (f) { html += fieldHtml(f, "cfg"); });
 	          html += '</div>';
@@ -2015,10 +2066,93 @@
         // （这两个控件在 panel-autotune 内，不在 CONFIG_GROUPS 里，需要单独同步）
         updateAutoTriggerIndicator(loadedConfig.autotune_auto_trigger_enabled);
         syncAutoApplyToggle(loadedConfig.autotune_auto_apply);
+        // v0.3.14：渲染触发词管理 chip 列表
+        renderWakeupMgr(loadedConfig);
       }
       function clearDirty() {
         var els = document.querySelectorAll("#cfgForm .dirty");
         for (var i = 0; i < els.length; i++) els[i].classList.remove("dirty");
+      }
+      // v0.3.14：触发词管理 —— chip 列表渲染 + 删除 + 手动填充按钮
+      function renderWakeupMgr(cfg) {
+        var strong = Array.isArray(cfg.rule_direct_wakeup_words) ? cfg.rule_direct_wakeup_words : [];
+        var weak = Array.isArray(cfg.rule_context_wakeup_words) ? cfg.rule_context_wakeup_words : [];
+        renderWakeupChips('wakeup_strong_chips', strong, 'strong');
+        renderWakeupChips('wakeup_weak_chips', weak, 'weak');
+        var sc = document.getElementById('wakeup_strong_count');
+        if (sc) sc.textContent = '(' + strong.length + ')';
+        var wc = document.getElementById('wakeup_weak_count');
+        if (wc) wc.textContent = '(' + weak.length + ')';
+      }
+      function renderWakeupChips(containerId, words, kind) {
+        var c = document.getElementById(containerId);
+        if (!c) return;
+        c.innerHTML = '';
+        words.forEach(function(w) {
+          var chip = document.createElement('span');
+          chip.className = 'chip ' + kind;
+          chip.innerHTML = '<span>' + escapeHtml(w) + '</span>'
+            + '<span class="chip-remove" data-word="' + escapeHtml(w) + '" data-kind="' + kind + '">×</span>';
+          c.appendChild(chip);
+        });
+        var removes = c.querySelectorAll('.chip-remove');
+        for (var i = 0; i < removes.length; i++) {
+          removes[i].onclick = function() {
+            var word = this.getAttribute('data-word');
+            var k = this.getAttribute('data-kind');
+            var key = k === 'strong' ? 'rule_direct_wakeup_words' : 'rule_context_wakeup_words';
+            var current = Array.isArray(loadedConfig[key]) ? loadedConfig[key].slice() : [];
+            var idx = current.indexOf(word);
+            if (idx >= 0) current.splice(idx, 1);
+            var patch = {}; patch[key] = current;
+            callApi(bridge.apiPost("prosocial/config", patch)).then(function() {
+              loadedConfig[key] = current;
+              var el = document.getElementById('cfg_' + key);
+              if (el) { el.value = current.join('\n'); el.classList.remove('dirty'); }
+              renderWakeupMgr(loadedConfig);
+              toast('已删除「' + word + '」', 'ok');
+            }).catch(function(e) {
+              toast('删除失败: ' + (e && e.message || e), 'err');
+            });
+          };
+        }
+      }
+      function bindWakeupDeriveBtn() {
+        var btn = document.getElementById('wakeup_derive_btn');
+        if (!btn) return;
+        btn.onclick = function() {
+          var top_n = parseInt(document.getElementById('wakeup_top_n').value, 10) || 3;
+          confirmModal(
+            '从兴趣关键词填充触发词',
+            '将根据 high_interest_keywords 与人设文本子串匹配，覆盖当前强/弱触发词列表（top_n=' + top_n + '）。是否继续？',
+            function() {
+              var status = document.getElementById('wakeup_derive_status');
+              if (status) status.textContent = '推导中...';
+              btn.disabled = true;
+              callApi(bridge.apiPost("prosocial/wakeup_words/derive", { force: true, top_n: top_n })).then(function(d) {
+                btn.disabled = false;
+                if (d && d.applied) {
+                  loadedConfig.rule_direct_wakeup_words = d.strong || [];
+                  loadedConfig.rule_context_wakeup_words = d.weak || [];
+                  var elStrong = document.getElementById('cfg_rule_direct_wakeup_words');
+                  if (elStrong) { elStrong.value = (d.strong || []).join('\n'); elStrong.classList.remove('dirty'); }
+                  var elWeak = document.getElementById('cfg_rule_context_wakeup_words');
+                  if (elWeak) { elWeak.value = (d.weak || []).join('\n'); elWeak.classList.remove('dirty'); }
+                  renderWakeupMgr(loadedConfig);
+                  if (status) status.textContent = '已填充（强 ' + (d.strong||[]).length + ' / 弱 ' + (d.weak||[]).length + '）';
+                  toast('触发词已填充', 'ok');
+                } else {
+                  if (status) status.textContent = d && d.error ? d.error : '填充失败';
+                  toast(d && d.error ? d.error : '填充失败', 'err');
+                }
+              }).catch(function(e) {
+                btn.disabled = false;
+                if (status) status.textContent = '请求失败';
+                toast('请求失败: ' + (e && e.message || e), 'err');
+              });
+            }
+          );
+        };
       }
       // F22 健壮版 collectDirty：逐字段 try/catch，校验通过入 patch，失败入 errors，不再抛错
       function collectDirty() {
@@ -2671,6 +2805,8 @@
           buildConfigForm();
           fillConfigForm(d);
           populateEmbeddingSelects("cfg");   // F18：若 providers 已加载，填充下拉选项
+          // v0.3.14：DOM 已渲染后绑定触发词管理按钮事件
+          bindWakeupDeriveBtn();
           document.getElementById("cfgMsg").textContent = "";
           // 首启自动弹配置向导：persona_text 仍为默认值且本次会话未弹过
           if (!wizardAutoOpened && d && d.persona_text === DEFAULT_CONFIG.persona_text) {

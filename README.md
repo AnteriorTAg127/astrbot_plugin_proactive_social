@@ -4,6 +4,7 @@
 
 ## 功能
 
+- **触发词手动填充 + chip 列表删减（v0.3.14）**：Dashboard 新增「触发词管理」分组，提供「🔄 从兴趣关键词填充」按钮（带 top_n 输入，默认 3）+ 强/弱触发词 chip 列表（每个 chip 可单独删除）。新增 POST /prosocial/wakeup_words/derive API，强制覆盖触发词列表（绕过 v0.3.13 自动填充的 interest_mgr 加载时序问题）。Web API handler 总数 16 → 17
 - **`_cooldown_ratio` 语义修正（v0.3.13）**：原算法"窗口内 bot 消息占比"会反向惩罚相关话题（bot 在相关话题中正常参与 → 占比高 → cooldown 因子拉负 s_int 贡献）；改为"窗口内 bot **连续独白**占比"：从 cooldown_window 末尾向前统计连续 is_bot=True 条数，用户发言打断即归零，不再误伤相关话题
 - **决策日志显示关键词匹配得分（v0.3.13）**：未触发 warning 日志和触发 info 日志均追加 `kw_match`/`kw_added` 字段，Dashboard 决策表新增可切换显示的 `kw_match` 列（默认隐藏），关键词匹配加分全程可见可观测
 - **人设-兴趣关键词交集作为强/弱触发默认值（v0.3.13）**：新增 `InterestManager.derive_wakeup_words` 静态方法，从 high_interest_keywords 与 persona_text 子串匹配，命中前 top_n（默认 3）入强触发（rule_direct_wakeup_words），其余入弱触发（rule_context_wakeup_words）作为默认值；用户已自定义时跳过覆盖，人设变更后自动重新推导

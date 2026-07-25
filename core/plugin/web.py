@@ -8,7 +8,7 @@
   clear_tune_history_view / approve_tune / reject_tune / restore_tune /
   run_autotune_plan），并负责通过
   `context.register_web_api` 注册路由、把本模块返回的 `(status, json)` 封装为 HTTP 响应。
-- `build_handlers(bridge)` 返回 16 个 async handler，签名统一为
+- `build_handlers(bridge)` 返回 17 个 async handler，签名统一为
   `async (params: dict, body: dict | None) -> tuple[int, dict]`。
 - 统一响应格式：成功 `(200, {"ok": True, "data": ...})`；
   失败 `(400, {"ok": False, "error": "..."})`；内部异常 `(500, {"ok": False, "error": "..."})`。
@@ -118,6 +118,20 @@ class WebBridge:
     async def run_autotune_plan(self, body: dict) -> dict:  # pragma: no cover
         """v0.3.10：两轮模式第二轮——基于 diagnosis 输出 plan。"""
 
+    async def derive_wakeup_words_view(
+        self, force: bool = True, top_n: int = 3
+    ) -> dict:  # pragma: no cover
+        """v0.3.14：手动触发从人设-兴趣交集推导强/弱触发词并写入 ConfigStore。
+
+        Args:
+            force: True 时无视用户已自定义，强制覆盖（按钮路径默认 True）
+            top_n: 强触发词上限（默认 3）
+
+        Returns:
+            {strong: [...], weak: [...], high_keywords: [...],
+             persona_text_len: int, applied: bool, error?: str}
+        """
+
     async def run_autotune(self, body: dict) -> dict:  # pragma: no cover
         """LLM 诊断调参（v0.2.8 F3 引入；v0.2.9 T6.1 扩展透传字段）。
 
@@ -153,7 +167,7 @@ def _err(msg: str, status: int = 400) -> tuple[int, dict]:
 
 
 def build_handlers(bridge: WebBridge) -> dict[str, Handler]:
-    """构造 16 个 Web API handler，key 形如 'GET /prosocial/status'。
+    """构造 17 个 Web API handler，key 形如 'GET /prosocial/status'。
 
     main.py 遍历此 dict，按 METHOD/PATH 注册到 `context.register_web_api`，
     并在自身 handler 中解析 query/body 调用对应函数，把返回的 (status, json) 转为响应。
@@ -435,6 +449,32 @@ def build_handlers(bridge: WebBridge) -> dict[str, Handler]:
         except Exception as e:
             return _err(str(e), 500)
 
+    async def post_wakeup_words_derive(
+        params: dict, body: dict | None
+    ) -> tuple[int, dict]:
+        """v0.3.14：POST /prosocial/wakeup_words/derive — 手动触发推导填充。"""
+        try:
+            if body is None:
+                body = {}
+            if not isinstance(body, dict):
+                return _err("请求体必须是 JSON 对象")
+            force = body.get("force", True)
+            if not isinstance(force, bool):
+                return _err("force 必须是布尔值")
+            top_n_raw = body.get("top_n", 3)
+            try:
+                top_n = int(top_n_raw)
+            except (TypeError, ValueError):
+                return _err("top_n 必须是整数")
+            if top_n < 1 or top_n > 20:
+                return _err("top_n 必须在 1~20 之间")
+            result = await bridge.derive_wakeup_words_view(force=force, top_n=top_n)
+            if not isinstance(result, dict):
+                return _err("derive_wakeup_words_view 返回类型异常", 500)
+            return _ok(result)
+        except Exception as e:
+            return _err(str(e), 500)
+
     return {
         "GET /prosocial/status": get_status,
         "GET /prosocial/decisions": get_decisions,
@@ -452,4 +492,5 @@ def build_handlers(bridge: WebBridge) -> dict[str, Handler]:
         "GET /prosocial/tune_history": get_tune_history,
         "DELETE /prosocial/tune_history": delete_tune_history,
         "POST /prosocial/tune_history": post_tune_history,
+        "POST /prosocial/wakeup_words/derive": post_wakeup_words_derive,
     }

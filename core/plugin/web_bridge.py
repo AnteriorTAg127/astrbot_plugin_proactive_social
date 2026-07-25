@@ -1,15 +1,16 @@
 """WebBridge 模块（模块 D）：Web API 注册与 WebBridge 鸭子接口实现。
 
 职责：
-1. ``_register_web_apis`` / ``_wrap_web_handler``：注册 16 个 Web API 路由，
+1. ``_register_web_apis`` / ``_wrap_web_handler``：注册 17 个 Web API 路由，
    把 ``core/web.py`` 的 ``(params, body) -> (status, json)`` 适配为
    AstrBot ``register_web_api`` 期望的 handler（统一 200 + 结构化错误）。
-2. WebBridge 鸭子接口实现（16 个方法）：``get_status`` / ``get_decisions`` /
+2. WebBridge 鸭子接口实现（17 个方法）：``get_status`` / ``get_decisions`` /
    ``get_config_view`` / ``set_config_view`` / ``get_groups_view`` / ``set_groups_view`` /
    ``get_providers_view`` / ``get_interests_view`` / ``set_interests_view`` /
    ``get_export_view`` / ``get_tune_history_view`` / ``clear_tune_history_view`` /
    ``approve_tune`` / ``reject_tune`` / ``restore_tune`` / ``run_autotune_plan``
-   （后 4 个为 v0.3.10 T7 批准工作流 API）。
+   （后 4 个为 v0.3.10 T7 批准工作流 API）/ ``derive_wakeup_words_view``
+   （v0.3.14 触发词手动填充 API）。
 
 设计要点：
 - Mixin 不定义 ``__init__``，依赖宿主类（``ProSocialPlugin``）提供 ``self.context`` /
@@ -51,7 +52,7 @@ class WebBridgeMixin:
     # Web API 注册与 handler 包装
     # ------------------------------------------------------------------ #
     def _register_web_apis(self):
-        """注册 16 个 Web API，route 加插件名前缀。"""
+        """注册 17 个 Web API，route 加插件名前缀。"""
         # self 实现 WebBridge 鸭子接口（get_status/get_decisions/get_config_view/
         # set_config_view/get_groups_view/set_groups_view）
         handlers = build_handlers(self)
@@ -516,6 +517,88 @@ class WebBridgeMixin:
         except Exception as e:
             self._log("warning", f"run_autotune_plan 失败: {e}")
             return {"ok": False, "error": f"方案轮失败: {e}"}
+
+    async def derive_wakeup_words_view(
+        self, force: bool = True, top_n: int = 3
+    ) -> dict:
+        """v0.3.14：手动触发从人设-兴趣交集推导强/弱触发词并写入 ConfigStore。
+
+        与 main._maybe_derive_wakeup_words 的区别：
+        - force=True 时无视用户已自定义，强制覆盖
+        - 推导结果同步写入 ConfigStore 并返回给前端展示
+        - 兴趣未加载时返回 applied=False + error，前端提示用户
+        """
+        from ..decision.interest import InterestManager  # 延迟 import 避免循环
+
+        try:
+            cfg = self._config_getter()
+            persona_text = str(cfg.get("persona_text", "") or "")
+            interest_data = self.interest_mgr.get() if self.interest_mgr else None
+            if interest_data is None:
+                return {
+                    "strong": [],
+                    "weak": [],
+                    "high_keywords": [],
+                    "persona_text_len": len(persona_text),
+                    "applied": False,
+                    "error": "兴趣数据未加载，请等待 scheduler 启动或检查人设配置",
+                }
+            high_keywords = list(
+                getattr(interest_data, "high_interest_keywords", []) or []
+            )
+            strong, weak = InterestManager.derive_wakeup_words(
+                persona_text, high_keywords, top_n=top_n
+            )
+            # force=True 直接覆盖；force=False 时检查是否已自定义
+            if not force:
+                direct = list(cfg.get("rule_direct_wakeup_words", []) or [])
+                context = list(cfg.get("rule_context_wakeup_words", []) or [])
+                if direct or context:
+                    # 用户已自定义，不覆盖，仅返回推导结果供预览
+                    return {
+                        "strong": strong,
+                        "weak": weak,
+                        "high_keywords": high_keywords,
+                        "persona_text_len": len(persona_text),
+                        "applied": False,
+                        "error": "用户已自定义触发词，未覆盖（force=False）",
+                    }
+            ok, msg = await self._config_store.set_many(
+                {
+                    "rule_direct_wakeup_words": strong,
+                    "rule_context_wakeup_words": weak,
+                }
+            )
+            if not ok:
+                return {
+                    "strong": strong,
+                    "weak": weak,
+                    "high_keywords": high_keywords,
+                    "persona_text_len": len(persona_text),
+                    "applied": False,
+                    "error": f"写入 ConfigStore 失败: {msg}",
+                }
+            self._log(
+                "info",
+                f"[ProSocial] derive_wakeup_words_view: strong={strong}, weak={weak}, top_n={top_n}, force={force}",
+            )
+            return {
+                "strong": strong,
+                "weak": weak,
+                "high_keywords": high_keywords,
+                "persona_text_len": len(persona_text),
+                "applied": True,
+            }
+        except Exception as e:
+            self._log("warning", f"derive_wakeup_words_view 失败: {e}")
+            return {
+                "strong": [],
+                "weak": [],
+                "high_keywords": [],
+                "persona_text_len": 0,
+                "applied": False,
+                "error": str(e),
+            }
 
     def get_export_view(self) -> dict:
         """导出完整配置+决策记录+疲劳+兴趣的 JSON 供 AI 辅助调参（F11）。"""

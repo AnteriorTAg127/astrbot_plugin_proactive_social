@@ -94,9 +94,13 @@ class _MockBridge:
 
     # v0.3.6 F3：调参历史 mock（v0.3.10 T7 扩展 status_filter/include_archived/hide_days）
     async def get_tune_history_view(
-        self, limit: int = 50, offset: int = 0,
-        *, status_filter: str | None = None,
-        include_archived: bool = False, hide_days: int | None = None,
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        *,
+        status_filter: str | None = None,
+        include_archived: bool = False,
+        hide_days: int | None = None,
     ) -> dict:
         return {
             "records": [],
@@ -623,12 +627,12 @@ def test_web_post_autotune_bridge_exception_500():
 
 
 # ---------------------------------------------------------------------- #
-# 全部 16 handler 存在
+# 全部 17 handler 存在
 # ---------------------------------------------------------------------- #
 
 
-def test_web_build_handlers_returns_sixteen():
-    """build_handlers 返回恰好 16 个 handler（v0.3.10 T7 新增 autotune_plan POST）。"""
+def test_web_build_handlers_returns_seventeen():
+    """build_handlers 返回恰好 17 个 handler（v0.3.14 新增 wakeup_words/derive POST）。"""
     bridge = _MockBridge()
     handlers = build_handlers(bridge)
     expected = {
@@ -648,13 +652,14 @@ def test_web_build_handlers_returns_sixteen():
         "GET /prosocial/tune_history",
         "DELETE /prosocial/tune_history",
         "POST /prosocial/tune_history",
+        "POST /prosocial/wakeup_words/derive",
     }
     assert set(handlers.keys()) == expected
-    assert len(handlers) == 16
+    assert len(handlers) == 17
 
 
 def test_web_all_handlers_async_callable():
-    """16 个 handler 都是 async 可调用。"""
+    """17 个 handler 都是 async 可调用。"""
     bridge = _MockBridge()
     handlers = build_handlers(bridge)
     for key, h in handlers.items():
