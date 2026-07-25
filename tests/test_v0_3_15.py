@@ -216,7 +216,11 @@ def test_tc_b_log_untriggered_enabled_false_no_log(
 
 
 def test_tc_c_config_store_has_validator():
-    """TC-C：ConfigStore.VALIDATORS 含 log_untriggered_enabled 校验器。"""
+    """TC-C：ConfigStore.VALIDATORS 含 log_untriggered_enabled 校验器。
+
+    v0.3.17 默认值变更：DEFAULT_CONFIG["log_untriggered_enabled"] 由 True 改为 False
+    （用户反馈不想要判断失败日志，需要时可开启）。原断言 is True 同步改为 is False。
+    """
     from core.storage.config_store import ConfigStore
 
     assert "log_untriggered_enabled" in ConfigStore.VALIDATORS, (
@@ -226,7 +230,7 @@ def test_tc_c_config_store_has_validator():
     assert typ is bool, f"log_untriggered_enabled 类型应为 bool，实际为 {typ}"
     assert lo is None, f"log_untriggered_enabled 下限应为 None，实际为 {lo}"
     assert hi is None, f"log_untriggered_enabled 上限应为 None，实际为 {hi}"
-    # 同时断言 DEFAULT_CONFIG 含此键且默认 True
-    assert ConfigStore.DEFAULT_CONFIG.get("log_untriggered_enabled") is True, (
-        "ConfigStore.DEFAULT_CONFIG.log_untriggered_enabled 默认值应为 True"
+    # v0.3.17：DEFAULT_CONFIG 默认值由 True 改为 False
+    assert ConfigStore.DEFAULT_CONFIG.get("log_untriggered_enabled") is False, (
+        "ConfigStore.DEFAULT_CONFIG.log_untriggered_enabled 默认值应为 False（v0.3.17 变更）"
     )

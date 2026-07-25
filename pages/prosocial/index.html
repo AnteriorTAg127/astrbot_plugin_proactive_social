@@ -1002,13 +1002,17 @@
       .wakeup-input { flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg-elev); color:var(--text); font-size:13px; }
       .wakeup-input:focus { outline:none; border-color:var(--accent); }
       .wakeup-add-btn { padding:6px 12px; }
+      /* v0.3.17：决策记录复制参数按钮 */
+      .td-ops { text-align:center; }
+      .btn-copy-params { padding:2px 6px; font-size:13px; line-height:1; cursor:pointer; border:none; background:transparent; }
+      .btn-copy-params:hover { background:var(--bg-elev); }
     </style>
   </head>
   <body>
     <header>
       <div class="brand">
         <div class="logo">PS</div>
-        <h1>主动社交<span class="sub">任务控制台 v0.3.16</span></h1>
+        <h1>主动社交<span class="sub">任务控制台 v0.3.17</span></h1>
       </div>
       <span class="meta" id="lastRefresh">未刷新</span>
       <span id="errBanner"></span>
@@ -1163,9 +1167,10 @@
                     <th>DRY</th>
                     <th>抑制原因</th>
                     <th class="td-num col-kw">kw_match</th>
+                    <th>操作</th>
                   </tr>
                 </thead>
-                <tbody id="decBody"><tr><td colspan="14" class="empty">加载中…</td></tr></tbody>
+                <tbody id="decBody"><tr><td colspan="15" class="empty">加载中…</td></tr></tbody>
               </table>
             </div>
             <div class="trend-wrap">
@@ -1575,7 +1580,7 @@
             { key: "filter_short_msg_len", label: "超短消息长度阈值", type: "int", min: 1, max: 20, hint: "规则 A 短消息包含判定 + 规则 E 超短消息判定的长度上限" },
             { key: "filter_burst_count", label: "重复刷屏条数阈值", type: "int", min: 2, max: 100, hint: "规则 C：同用户在时间窗口内发送 ≥ N 条相同消息触发刷屏过滤" },
             { key: "filter_burst_window", label: "重复刷屏时间窗口(秒)", type: "int", min: 1, max: 3600, hint: "规则 C 时间窗口大小（秒）。重启清空，不持久化" },
-            { key: "log_untriggered_enabled", label: "未触发日志开关", type: "bool", hint: "关闭后不再输出「run_batch: 未触发」warning 日志，减少日志噪音" },
+            { key: "log_untriggered_enabled", label: "未触发日志开关", type: "bool", hint: "关闭后不再输出「run_batch: 未触发」warning 日志（默认关闭，减少日志噪音）；需要排查时可开启" },
           ]
         },
         {
@@ -1749,7 +1754,7 @@
         var countEl = document.getElementById("decCount");
         countEl.textContent = list ? ('共 ' + list.length + ' 条') : "";
         if (!list || !list.length) {
-          body.innerHTML = '<tr><td colspan="14" class="empty">暂无决策记录</td></tr>';
+          body.innerHTML = '<tr><td colspan="15" class="empty">暂无决策记录</td></tr>';
           renderTrend([]);
           return;
         }
@@ -1773,10 +1778,88 @@
             + '<td class="' + (d.dry_run ? "tag-dry" : "") + '">' + (d.dry_run ? "DRY" : "—") + '</td>'
             + '<td style="font-size:11px;color:var(--muted);">' + escapeHtml(d.suppressed_reason || '') + '</td>'
             + '<td class="td-num col-kw">' + fmtFixed(d.keyword_match_score, 3) + '</td>'
+            + '<td class="td-ops"><button class="btn ghost btn-copy-params" data-params=\'' + JSON.stringify(buildDecisionParams(d)).replace(/'/g, "&#39;") + '\' title="复制决策参数">📋</button></td>'
             + '</tr>';
         });
         body.innerHTML = html;
+        bindCopyParamsBtns();
         renderTrend(list);
+      }
+
+      // v0.3.17：提取决策关键参数，用于复制到剪贴板供调试/调参使用
+      function buildDecisionParams(d) {
+        var factors = d.factors || {};
+        return {
+          ts: d.ts,
+          time: d.ts ? new Date(d.ts * 1000).toISOString() : "",
+          group_id: d.group_id,
+          batch_summary: d.batch_summary,
+          channel: d.channel,
+          score: d.score,
+          threshold: d.threshold,
+          score_a: d.score_a,
+          score_b: d.score_b,
+          alpha: d.alpha,
+          hit_level: d.hit_level,
+          triggered: d.triggered,
+          suppressed_reason: d.suppressed_reason,
+          dry_run: d.dry_run,
+          fatigue_level: d.fatigue_level,
+          fatigue_value: d.fatigue_value,
+          keyword_match_score: d.keyword_match_score,
+          keyword_added_score: d.keyword_added_score,
+          embedding_degraded: d.embedding_degraded,
+          adaptive_mult: d.adaptive_mult,
+          conversation_state_mod: d.conversation_state_mod,
+          message_count: d.message_count,
+          factors: {
+            s_int: factors.s_int,
+            s_topic: factors.s_topic,
+            s_resp: factors.s_resp,
+            c_cooldown: factors.c_cooldown,
+            p_silence: factors.p_silence
+          }
+        };
+      }
+
+      function bindCopyParamsBtns() {
+        var btns = document.querySelectorAll('.btn-copy-params');
+        for (var i = 0; i < btns.length; i++) {
+          btns[i].onclick = function() {
+            var params = this.getAttribute('data-params');
+            try {
+              // 优先用 Clipboard API
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(params).then(function() {
+                  toast('已复制决策参数', 'ok');
+                }).catch(function() {
+                  fallbackCopy(params);
+                });
+              } else {
+                fallbackCopy(params);
+              }
+            } catch (e) {
+              toast('复制失败: ' + (e && e.message || e), 'err');
+            }
+          };
+        }
+      }
+
+      function fallbackCopy(text) {
+        // 降级方案：用 textarea + execCommand
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          toast('已复制决策参数', 'ok');
+        } catch (e) {
+          toast('复制失败: ' + (e && e.message || e), 'err');
+        }
+        document.body.removeChild(ta);
       }
 
       // 纯 SVG 折线图：score_a(橙) / score_b(紫) / final(蓝) + threshold(灰虚线)

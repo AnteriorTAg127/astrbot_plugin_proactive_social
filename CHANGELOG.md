@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.17] - 2026-07-25
+
+### Added
+- **Web 决策记录每行加「📋 复制参数」按钮（v0.3.17）**：Dashboard 决策记录表新增「操作」列，每行含 📋 按钮，点击复制该条决策的完整参数 JSON（ts/time/group_id/batch_summary/channel/score/threshold/score_a/score_b/alpha/hit_level/triggered/suppressed_reason/dry_run/fatigue_level/fatigue_value/keyword_match_score/keyword_added_score/embedding_degraded/adaptive_mult/conversation_state_mod/message_count/factors{s_int,s_topic,s_resp,c_cooldown,p_silence}），供调试/调参使用。优先用 Clipboard API，降级 textarea + execCommand。
+- **on_llm_request 钩子补充发送失败日志（v0.3.17）**：修复 v0.2.8 起的盲点——msg_id 以 `prosocial:` 开头但 `_pending_hints` 中找不到 hint 时静默 return，用户无法知道"上下文没正确注入"。修复后打 warning（含 msg_id 和可能原因：钩子重复触发/hint 被提前 pop/注入后未触发 LLM 请求）；成功注入 hint 也打 info（让用户能在控制台看到上下文注入是否正常）。
+
+### Changed
+- **`log_untriggered_enabled` 默认值 True → False（v0.3.17）**：用户反馈"我想要的不是这种判断失败的日志"，默认关闭未触发 warning 日志输出。需要排查抑制原因时可在「批次与输入过滤」选项卡开启。`ConfigStore.DEFAULT_CONFIG` / `conftest.default_config` 同步。
+- 插件版本 v0.3.16 → v0.3.17（metadata.yaml / main.py @register / index.html header 三处同步）
+
+### Notes
+- 4 项 v0.3.17 单元测试全过，零回归
+- on_llm_request 钩子的 hint 丢失盲点是用户反馈"他没有正确注入上下文"的根因——之前没有任何日志，现在有 warning
+- 决策记录复制参数功能与既有「📥 导出 JSON」按钮互补：导出是全量快照，复制参数是单条精确
+
 ## [0.3.16] - 2026-07-25
 
 ### Fixed

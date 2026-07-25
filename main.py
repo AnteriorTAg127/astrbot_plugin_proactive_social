@@ -55,7 +55,7 @@ _PLUGIN_NAME = "astrbot_plugin_proactive_social"
 _NO_PROACTIVE_PLATFORMS = {"qq_official", "qq_official_webhook"}
 
 
-@register(_PLUGIN_NAME, "", "主动社交：向量决策驱动的多群组主动插话插件", "v0.3.16")
+@register(_PLUGIN_NAME, "", "主动社交：向量决策驱动的多群组主动插话插件", "v0.3.17")
 class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, Star):
     """主动社交插件入口（模块 G）。
 
@@ -432,11 +432,22 @@ class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, 
         """v0.2.8 F1：检测 prosocial: 前缀的注入消息，把 hint 注入 extra_user_content_parts。
 
         非注入消息（普通被动 @）保持现状（无操作）——长窗口注入已迁移到 scheduler.run_batch。
+
+        v0.3.17：补充发送失败日志——
+        - msg_id 以 prosocial: 开头但 _pending_hints 中找不到 hint → warning（上下文注入丢失盲点）
+        - 成功注入 hint → info（让用户知道上下文注入成功）
         """
         try:
             msg_id = str(getattr(event.message_obj, "message_id", "") or "")
             hint = self._pending_hints.pop(msg_id, None)
             if not hint:
+                # v0.3.17：prosocial: 前缀消息丢失 hint 是异常情况（上下文没正确注入）
+                if msg_id.startswith("prosocial:"):
+                    self._log(
+                        "warning",
+                        f"[prosocial] on_llm_request: prosocial 消息 hint 丢失 msg_id={msg_id}"
+                        f"（_pending_hints 中无对应条目，上下文未注入；可能原因：钩子重复触发/hint 被提前 pop/注入后未触发 LLM 请求）",
+                    )
                 return  # 非注入消息：保持现状
             from astrbot.core.agent.message import TextPart
 
@@ -447,6 +458,11 @@ class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, 
             except Exception:
                 pass
             req.extra_user_content_parts.append(part)
+            # v0.3.17：成功注入也打日志，让用户能在控制台看到上下文注入是否正常
+            self._log(
+                "info",
+                f"[prosocial] on_llm_request: hint 已注入 msg_id={msg_id} hint_len={len(hint)}",
+            )
         except Exception as e:
             self._log("warning", f"[prosocial] on_llm_request 注入 hint 失败: {e}")
 

@@ -501,6 +501,10 @@ def test_tc_010_run_batch_untriggered_log_has_kw_fields(
 
     构造：高 base_threshold（2.0）+ 不命中关键词的普通消息 → final_score 必然
     < threshold → 走 batch_pipeline.py:728-742 未触发 warning 分支。
+
+    v0.3.17 默认值变更：conftest.default_config["log_untriggered_enabled"] 由 True
+    改为 False（用户反馈不想要判断失败日志）。本测试断言未触发 warning 日志输出，
+    需显式开启 log_untriggered_enabled=True 才能跑通。
     """
 
     async def _run():
@@ -517,6 +521,8 @@ def test_tc_010_run_batch_untriggered_log_has_kw_fields(
         mock_config["glance_enable"] = False
         mock_config["enable_vector_channel"] = False
         mock_config["base_threshold"] = 2.0  # 高阈值 → 必不触发
+        # v0.3.17：显式开启未触发日志（默认值已改为 False）
+        mock_config["log_untriggered_enabled"] = True
         _set_interest(sched, make_interest_data, centroids={})
         mock_embed.set("无关消息", [1.0, 0, 0, 0, 0, 0, 0, 0])
         await _seed_message(sched, "g1", "无关消息")
