@@ -14,6 +14,7 @@
 
 ### Changed
 - `main.py` `on_group_message` 在 self_id 缓存和 nickname 缓存之后、`scheduler.on_message` 之前插入过滤逻辑；过滤命中打 debug 日志（含规则名和文本前 20 字），异常不阻塞主路径
+- **前端「批次与输入过滤」选项卡扩展**（`pages/prosocial/index.html`）：原 4 字段（短批次合并 + emoji 过滤 + @ 昵称清洗）扩展为 10 字段，新增 v0.3.11 消息过滤系统 6 字段（总开关 + 2 个 list 词表 + 3 个 int 阈值），list 词表用 textarea 每行一个元素编辑
 - 插件版本 v0.3.10 → v0.3.11
 
 ### Notes

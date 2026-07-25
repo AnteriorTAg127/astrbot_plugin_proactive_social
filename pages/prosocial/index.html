@@ -1528,13 +1528,20 @@
           ]
         },
         {
-          // --- v0.3.5 新增（F1 短批次合并 + F2 emoji 过滤）---
-          id: "batch_filter", label: "批次与输入过滤", doc: "v0.3.5 新增。短批次合并：当批次文本过短（< batch_min_text_length）且消息≤1 时回填缓冲区等待下一次合并，最多合并 batch_short_merge_max_attempts 次后强制评估，减少短消息噪声决策。Emoji 过滤：入缓冲区前移除 Unicode emoji 字符，纯 emoji 消息不入缓冲，净化 embedding 向量质量。",
+          // --- v0.3.5 新增（F1 短批次合并 + F2 emoji 过滤）+ v0.3.11 消息过滤 ---
+          id: "batch_filter", label: "批次与输入过滤", doc: "v0.3.5 短批次合并 + Emoji 过滤；v0.3.11 新增无意义消息过滤系统——在 on_group_message 入口直接拦截\"打卡/赞我/111/刷屏\"等无意义消息，命中后完全不进入决策管线（不进 buffer、不计 context、不参与评分）。5 条规则按顺序 A→B→C→D→E 判断，任一命中即过滤：A 黑名单（精确+短消息包含）/ B 无意义短语（精确匹配）/ C 重复刷屏（同用户 N 秒内 M 条相同消息）/ D 纯表情单字 / E 超短消息（不含问号）。",
           fields: [
             { key: "batch_min_text_length", label: "短批次最小文本长度", type: "int", min: 0, max: 200, hint: "批次文本长度低于此值且消息≤1 时回填等待合并（0=禁用短批次合并）" },
             { key: "batch_short_merge_max_attempts", label: "短批次最大合并次数", type: "int", min: 0, max: 10, hint: "最多合并 N 次后强制评估（避免无限回填）" },
             { key: "emoji_filter_enabled", label: "启用 Emoji 过滤", type: "bool", hint: "入缓冲区前移除 Unicode emoji 字符；纯 emoji 消息不入缓冲，净化 embedding" },
             { key: "strip_at_mention_enabled", label: "@ 昵称清洗", type: "bool", hint: "启用时移除消息文本中的 @ 昵称（如 @狐白），避免昵称污染 Embedding 向量；仅清洗进缓冲区文本，上下文窗口保留原始文本（v0.3.8）" },
+            // --- v0.3.11 无意义消息过滤系统 ---
+            { key: "filter_enabled", label: "启用消息过滤", type: "bool", hint: "总开关。关闭后下方 5 条规则全部失效，所有消息正常进入决策管线" },
+            { key: "filter_blacklist", label: "黑名单词表", type: "list", full: true, hint: "规则 A：精确匹配 OR 短消息（长度 ≤ filter_short_msg_len）包含黑名单词。每行一个词" },
+            { key: "filter_meaningless_phrases", label: "无意义短语词表", type: "list", full: true, hint: "规则 B：精确匹配即过滤（如 啊啊啊/哈哈哈哈/嗯嗯）。每行一个词" },
+            { key: "filter_short_msg_len", label: "超短消息长度阈值", type: "int", min: 1, max: 20, hint: "规则 A 短消息包含判定 + 规则 E 超短消息判定的长度上限" },
+            { key: "filter_burst_count", label: "重复刷屏条数阈值", type: "int", min: 2, max: 100, hint: "规则 C：同用户在时间窗口内发送 ≥ N 条相同消息触发刷屏过滤" },
+            { key: "filter_burst_window", label: "重复刷屏时间窗口(秒)", type: "int", min: 1, max: 3600, hint: "规则 C 时间窗口大小（秒）。重启清空，不持久化" },
           ]
         },
         {
