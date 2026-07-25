@@ -414,18 +414,14 @@ class TuneMixin:
                 return {"ok": False, "applied": False, "error": "无可应用的 patch"}
 
             # v0.2.9 F2 / v0.3.10：DENYLIST 过滤
-            filtered = {
-                k: v for k, v in patch.items() if k not in TUNE_DENYLIST
-            }
+            filtered = {k: v for k, v in patch.items() if k not in TUNE_DENYLIST}
             dropped = [k for k in patch if k in TUNE_DENYLIST]
 
             # v0.3.10：pre_apply 快照（apply 前的当前配置值，用于历史展示「原始值」）
             pre_apply_values: dict = {}
             if filtered:
                 current_cfg_snapshot = self._config_store.snapshot()
-                pre_apply_values = {
-                    k: current_cfg_snapshot.get(k) for k in filtered
-                }
+                pre_apply_values = {k: current_cfg_snapshot.get(k) for k in filtered}
 
             # 标量写入（ConfigStore.set_many 内置类型/范围校验，DENYLIST 已过滤）
             ok, msg = (True, "")
@@ -444,9 +440,7 @@ class TuneMixin:
                     "ok": False,
                     "applied": False,
                     "error": msg,
-                    "rate_limit": self._rate_limit_status(
-                        now, cooldown, max_per_day
-                    ),
+                    "rate_limit": self._rate_limit_status(now, cooldown, max_per_day),
                 }
 
             # v0.3.10：applied_values 快照（apply 后的实际值）
@@ -470,9 +464,7 @@ class TuneMixin:
                 try:
                     asyncio.create_task(
                         self._bg_apply_keywords_and_regenerate(
-                            keywords_patch=keywords_patch
-                            if keywords_patch
-                            else None,
+                            keywords_patch=keywords_patch if keywords_patch else None,
                             regenerate_needed=regenerate_needed,
                         )
                     )
@@ -688,6 +680,9 @@ class TuneMixin:
                 keyword_count=keyword_count,
             )
             self._log("info", "人设变更，兴趣数据已重新生成")
+            # v0.3.13 F3：人设变更后重新推导 wakeup_words 默认值
+            # （仅当用户未自定义时才覆盖）
+            await self._maybe_derive_wakeup_words()
         except Exception as exc:
             self._log("warning", f"人设变更后兴趣重建失败: {exc}")
 

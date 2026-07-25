@@ -296,7 +296,10 @@ class WebBridgeMixin:
         if action == "reject":
             kind = body.get("kind")
             if kind not in ("example", "keyword", "high_keyword", "hate_keyword"):
-                return False, "kind 必须是 example、keyword、high_keyword 或 hate_keyword"
+                return (
+                    False,
+                    "kind 必须是 example、keyword、high_keyword 或 hate_keyword",
+                )
             self.interest_mgr.reject(
                 kind=kind,
                 label=str(body.get("label", "") or ""),
@@ -317,7 +320,10 @@ class WebBridgeMixin:
             # v0.3.6 F2：从 rejected 恢复到 active，持久化 _rejected，后台重算质心
             kind = body.get("kind")
             if kind not in ("example", "keyword", "high_keyword", "hate_keyword"):
-                return False, "kind 必须是 example、keyword、high_keyword 或 hate_keyword"
+                return (
+                    False,
+                    "kind 必须是 example、keyword、high_keyword 或 hate_keyword",
+                )
             ok, msg = self.interest_mgr.restore(
                 kind=kind,
                 label=str(body.get("label", "") or ""),
@@ -388,9 +394,13 @@ class WebBridgeMixin:
     # --- v0.3.6 F3：调参历史 API ---
 
     async def get_tune_history_view(
-        self, limit: int = 50, offset: int = 0,
-        *, status_filter: str | None = None,
-        include_archived: bool = False, hide_days: int | None = None,
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        *,
+        status_filter: str | None = None,
+        include_archived: bool = False,
+        hide_days: int | None = None,
     ) -> dict:
         """返回调参历史记录列表 + 统计摘要。
 
@@ -404,7 +414,8 @@ class WebBridgeMixin:
         """
         try:
             records = await self._tune_history.list(
-                limit, offset,
+                limit,
+                offset,
                 status_filter=status_filter,
                 include_archived=include_archived,
                 hide_days=hide_days,
@@ -449,14 +460,18 @@ class WebBridgeMixin:
             self._log("warning", f"approve_tune 失败: {e}")
             return {"ok": False, "error": f"批准失败: {e}"}
 
-    async def reject_tune(self, record_id: int, approved_by: str = "web") -> tuple[bool, str]:
+    async def reject_tune(
+        self, record_id: int, approved_by: str = "web"
+    ) -> tuple[bool, str]:
         """v0.3.10 T7：拒绝一条 pending 记录。
 
         调 ``tune_history.update_status(record_id, 'rejected', approved_by)``。
         返回 (ok, error)。
         """
         try:
-            ok = await self._tune_history.update_status(record_id, "rejected", approved_by)
+            ok = await self._tune_history.update_status(
+                record_id, "rejected", approved_by
+            )
             if not ok:
                 return False, f"记录 {record_id} 不存在或更新失败"
             return True, ""

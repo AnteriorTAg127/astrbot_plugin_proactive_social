@@ -218,6 +218,39 @@ class InterestManager:
             "keywords": list(self._rejected.get("keywords", [])),
         }
 
+    @staticmethod
+    def derive_wakeup_words(
+        persona_text: str,
+        high_keywords: list[str],
+        top_n: int = 3,
+    ) -> tuple[list[str], list[str]]:
+        """从 high_interest_keywords 与 persona_text 子串匹配，推导强/弱触发词默认值。
+
+        Args:
+            persona_text: 人设文本（用于子串匹配）
+            high_keywords: high_interest_keywords 列表
+            top_n: 强触发词上限（默认 3）
+
+        Returns:
+            (strong_words, weak_words)
+            - strong_words: 命中人设的前 top_n 个关键词
+            - weak_words: 剩余命中 + 未命中的所有关键词
+            - 空 high_keywords 返回 ([], [])
+            - 空 persona_text 返回 ([], high_keywords 全部作为 weak)
+        """
+        if not high_keywords:
+            return [], []
+        if not persona_text:
+            return [], list(high_keywords)
+        strong_words: list[str] = []
+        weak_words: list[str] = []
+        for kw in high_keywords:
+            if kw in persona_text and len(strong_words) < top_n:
+                strong_words.append(kw)
+            else:
+                weak_words.append(kw)
+        return strong_words, weak_words
+
     async def ensure_loaded(
         self,
         persona_text: str,

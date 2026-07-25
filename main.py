@@ -55,7 +55,7 @@ _PLUGIN_NAME = "astrbot_plugin_proactive_social"
 _NO_PROACTIVE_PLATFORMS = {"qq_official", "qq_official_webhook"}
 
 
-@register(_PLUGIN_NAME, "", "主动社交：向量决策驱动的多群组主动插话插件", "v0.3.11")
+@register(_PLUGIN_NAME, "", "主动社交：向量决策驱动的多群组主动插话插件", "v0.3.13")
 class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, Star):
     """主动社交插件入口（模块 G）。
 
@@ -300,6 +300,55 @@ class ProSocialPlugin(CommandsMixin, WebBridgeMixin, TuneMixin, CallbacksMixin, 
                 self._log("info", "兴趣 rejected 列表已加载")
         except Exception as e:
             self._log("warning", f"加载兴趣 rejected 列表失败: {e}")
+        # v0.3.13 F3：兴趣加载完成后，若用户未自定义 wakeup_words，
+        # 从人设-兴趣交集推导默认值写入 ConfigStore
+        await self._maybe_derive_wakeup_words()
+
+    async def _maybe_derive_wakeup_words(self) -> None:
+        """v0.3.13 F3：若 rule_direct/context_wakeup_words 均为空，从人设-兴趣交集推导默认值写入 ConfigStore。
+
+        用户已自定义（任一非空）时跳过，保留用户配置。
+        异常不阻塞主路径。
+        """
+        try:
+            cfg = self._config_getter()
+            direct = list(cfg.get("rule_direct_wakeup_words", []) or [])
+            context = list(cfg.get("rule_context_wakeup_words", []) or [])
+            if direct or context:
+                # 用户已自定义，跳过
+                return
+            # 取人设文本和 high_interest_keywords
+            persona_text = str(cfg.get("persona_text", "") or "")
+            interest_data = self.interest_mgr.get() if self.interest_mgr else None
+            if interest_data is None or not persona_text:
+                return
+            high_keywords = list(
+                getattr(interest_data, "high_interest_keywords", []) or []
+            )
+            if not high_keywords:
+                return
+            strong, weak = InterestManager.derive_wakeup_words(
+                persona_text, high_keywords, top_n=3
+            )
+            # 写入 ConfigStore（走既有 SQLite 持久化路径，Dashboard 可见、可改）
+            ok, msg = await self._config_store.set_many(
+                {
+                    "rule_direct_wakeup_words": strong,
+                    "rule_context_wakeup_words": weak,
+                }
+            )
+            if ok:
+                self._log(
+                    "info",
+                    f"[ProSocial] derive_wakeup_words: strong={strong}, weak={weak}",
+                )
+            else:
+                self._log(
+                    "warning",
+                    f"[ProSocial] derive_wakeup_words set_many 失败: {msg}",
+                )
+        except Exception as e:
+            self._log("warning", f"[ProSocial] _maybe_derive_wakeup_words failed: {e}")
 
     async def _kv_get(self, key: str, default=None):
         """KV 读取回调，包 ConfigStore.get_kv（SQLite 持久化）。"""

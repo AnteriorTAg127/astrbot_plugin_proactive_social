@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.3.13] - 2026-07-25
+
+### Fixed
+- **`_cooldown_ratio` 语义修正（F2，`core/scheduler/scheduler.py`）**：原算法计算"时间窗口内 bot 消息占比"，本意惩罚 bot 独白，但实际把"相关话题"也反向惩罚了——bot 在相关话题中正常参与回复 → bot 占比高 → `-w_cooldown * c_cooldown` 把 `s_int` 贡献完全抵消甚至拉负。改为"窗口内 bot **连续独白**占比"：从 `cooldown_window` 末尾向前遍历统计连续 `is_bot=True` 条数，用户发言打断即归零，分母 `min(cooldown_messages, len(items))`。返回值仍为 `[0,1]`，不破坏 ScoreFactors 契约。
+- **决策日志和 Dashboard 显示关键词匹配得分（F1，`core/scheduler/batch_pipeline.py` + `pages/prosocial/index.html`）**：`BatchDecision` 已含 `keyword_match_score`/`keyword_added_score` 字段（v0.2.5 引入）但未触发 warning 日志和触发 info 日志均未输出，Dashboard 决策表也未渲染。修复：两处日志末尾追加 `kw_match={:.3f} kw_added={:.3f}` 字段（保持既有字段顺序不变）；Dashboard 决策表新增 `kw_match` 列（默认隐藏，可通过表头 `kw_match` checkbox 切换显示，3 位小数格式）。
+
+### Added
+- **人设-兴趣关键词交集作为强/弱触发默认值（F3，`core/decision/interest.py` + `main.py` + `core/plugin/autotune.py`）**：新增 `InterestManager.derive_wakeup_words(persona_text, high_keywords, top_n=3) -> tuple[list[str], list[str]]` 静态方法，遍历 `high_interest_keywords` 与 `persona_text` 子串匹配，命中的前 `top_n` 个入强触发（`rule_direct_wakeup_words`），剩余命中 + 未命中入弱触发（`rule_context_wakeup_words`），作为默认值供用户修改。`main.py` 新增 `_maybe_derive_wakeup_words` 方法：当 `rule_direct/context_wakeup_words` 均为空 list 时调用 `derive_wakeup_words` 推导并通过 `ConfigStore.set_many` 写入（走既有 SQLite 持久化路径，Dashboard 可见、可改）；任一非空视为用户已自定义，跳过覆盖。在 `on_astrbot_loaded` 钩子末尾（兴趣加载后）与 `_bg_regenerate_persona` 末尾（人设变更后）各调用一次，异常 try/except 不阻塞主路径。
+- 14 项 v0.3.13 单元测试（`tests/test_v0_3_13.py`）：F2 `_cooldown_ratio` 新算法 4 项（末条用户消息→0 / 连续 bot<N / 连续 bot≥N / 空窗口）+ F3 `derive_wakeup_words` 5 项（命中<top_n / 命中>top_n / 全未命中 / 空 persona / 空 high_keywords）+ F1 日志格式断言 2 项（未触发 warning + 触发 info 含 `kw_match=`/`kw_added=` 字段）+ main.py `_maybe_derive_wakeup_words` 集成 3 项（未自定义填充 / 已自定义跳过 / 异常容错）
+
+### Changed
+- 插件版本 v0.3.11 → v0.3.13（`metadata.yaml` / `main.py` @register / `pages/prosocial/index.html` header 三处同步）
+- `tests/test_v0_3_7.py::test_cooldown_ratio_fallback_cold_group` 断言调整：旧 `0.5`（bot 占比语义 1/2）→ 新 `0.0`（连续独白语义：末条为用户消息 → consecutive_bot=0），标注为 v0.3.13 行为变更
+
+### Notes
+- 603 测试全过（589 既有 + 14 新增），零回归
+- F2 修复解决用户反馈"相关话题的 Embedding 会明显抑制"问题——根本原因是 cooldown 因子反向惩罚，而非 embedding 算法本身
+- F3 默认值仅在用户未自定义时填充一次，后续用户修改不被覆盖；人设变更后若用户仍未自定义会重新推导
+- F1 日志仅追加字段不变更既有字段顺序，既有日志解析不受影响
+- 不新增配置项，不修改既有配置默认值
+
 ## [0.3.11] - 2026-07-25
 
 ### Added

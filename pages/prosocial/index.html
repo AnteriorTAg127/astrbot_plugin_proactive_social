@@ -307,6 +307,10 @@
 	      .score-bad { color: var(--err); font-weight: 600; }
 	      .tag-degraded { color: var(--muted); font-style: italic; font-size: 10px; }
       .tag-dry { color: var(--warn); font-weight: 600; }
+      /* v0.3.13 F1：kw_match 列默认隐藏，可通过表头 checkbox 显示 */
+      #decTable.hide-kw .col-kw { display: none; }
+      .col-toggle { font-size: 11px; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+      .col-toggle input { margin: 0; }
       .tag-trig { color: var(--ok); font-weight: 700; }
       .ellipsis { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -983,7 +987,7 @@
     <header>
       <div class="brand">
         <div class="logo">PS</div>
-        <h1>主动社交<span class="sub">任务控制台 v0.3.11</span></h1>
+        <h1>主动社交<span class="sub">任务控制台 v0.3.13</span></h1>
       </div>
       <span class="meta" id="lastRefresh">未刷新</span>
       <span id="errBanner"></span>
@@ -1119,9 +1123,9 @@
         <div class="panel-grid">
           <!-- 3. 决策记录 -->
           <section class="panel span-12" id="panel-decisions">
-            <h2><span class="dot live"></span><span class="title">决策记录</span><span class="meta" style="font-size:11px;color:var(--muted);margin-left:8px;" id="decCount"></span><button class="btn ghost" id="exportBtn" style="margin-left:auto;">📥 导出 JSON</button></h2>
+            <h2><span class="dot live"></span><span class="title">决策记录</span><span class="meta" style="font-size:11px;color:var(--muted);margin-left:8px;" id="decCount"></span><button class="btn ghost" id="exportBtn" style="margin-left:auto;">📥 导出 JSON</button><label class="col-toggle" style="margin-left:8px;"><input type="checkbox" id="kwMatchToggle" />kw_match</label></h2>
             <div class="decisions-wrap">
-              <table id="decTable">
+              <table id="decTable" class="hide-kw">
                 <thead>
                   <tr>
                     <th>时间</th>
@@ -1137,9 +1141,10 @@
                     <th>触发</th>
                     <th>DRY</th>
                     <th>抑制原因</th>
+                    <th class="td-num col-kw">kw_match</th>
                   </tr>
                 </thead>
-                <tbody id="decBody"><tr><td colspan="13" class="empty">加载中…</td></tr></tbody>
+                <tbody id="decBody"><tr><td colspan="14" class="empty">加载中…</td></tr></tbody>
               </table>
             </div>
             <div class="trend-wrap">
@@ -1715,7 +1720,7 @@
         var countEl = document.getElementById("decCount");
         countEl.textContent = list ? ('共 ' + list.length + ' 条') : "";
         if (!list || !list.length) {
-          body.innerHTML = '<tr><td colspan="13" class="empty">暂无决策记录</td></tr>';
+          body.innerHTML = '<tr><td colspan="14" class="empty">暂无决策记录</td></tr>';
           renderTrend([]);
           return;
         }
@@ -1738,6 +1743,7 @@
             + '<td class="' + (tr ? "tag-trig" : "") + '">' + (tr ? '✓' : '—') + '</td>'
             + '<td class="' + (d.dry_run ? "tag-dry" : "") + '">' + (d.dry_run ? "DRY" : "—") + '</td>'
             + '<td style="font-size:11px;color:var(--muted);">' + escapeHtml(d.suppressed_reason || '') + '</td>'
+            + '<td class="td-num col-kw">' + fmtFixed(d.keyword_match_score, 3) + '</td>'
             + '</tr>';
         });
         body.innerHTML = html;
@@ -3139,7 +3145,14 @@
 	          }).catch(function(e) { toast("导出失败: " + e.message, "err"); });
 	        });
 
-	        // DRY_RUN toggle
+        // v0.3.13 F1：kw_match 列显示/隐藏切换（默认隐藏）
+        document.getElementById("kwMatchToggle").addEventListener("change", function () {
+          var tbl = document.getElementById("decTable");
+          if (this.checked) tbl.classList.remove("hide-kw");
+          else tbl.classList.add("hide-kw");
+        });
+
+        // DRY_RUN toggle
         document.getElementById("dryToggle").addEventListener("change", function () {
           var on = this.checked;
           this.disabled = true;

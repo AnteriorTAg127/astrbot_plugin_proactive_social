@@ -527,7 +527,9 @@ class SocialScheduler(BatchPipelineMixin, BotEventsMixin, AutotuneStatsMixin):
             #   - 零宽字符 U+200B/C/D（ZWSP/ZWNJ/ZWJ）、BOM U+FEFF、WJ U+2060
             #   - 方向控制 U+200E/F（LRM/RLM）、U+202A-E（LRE/RLE/PDF/LRO/RLO）、U+2066-9（隔离符）
             # 这些字符会扰乱 embedding 分词与文本方向显示，必须最先剔除
-            entry_text = re.sub(r"[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]", "", text)
+            entry_text = re.sub(
+                r"[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]", "", text
+            )
             # v0.3.5 F2：emoji 过滤——配置启用时在移除 emoji 字符
             filter_emoji = bool(cfg.get("emoji_filter_enabled", True))
             if filter_emoji:
@@ -783,12 +785,12 @@ class SocialScheduler(BatchPipelineMixin, BotEventsMixin, AutotuneStatsMixin):
             return False
 
     def _cooldown_ratio(self, g: dict, cfg: dict) -> float:
-        """v0.3.7：时间窗口内 bot 消息占比（0~1）。
+        """v0.3.13：时间窗口内 bot 连续独白占比（0~1）。
 
-        取最近 ``_COOLDOWN_TIME_WINDOW``（300 秒）内的消息，计算 bot 占比。
-        旧逻辑取最后 N 条消息（不考虑时间），冷群中会跨越数小时导致误判。
-        若时间窗口内消息数 < cooldown_messages，补充取最后 N 条兜底
-        （避免冷群窗口内无消息时返回 0.0 丢失信号）。
+        取最近 ``_COOLDOWN_TIME_WINDOW``（300 秒）内的消息，从末尾向前统计
+        **连续** ``is_bot=True`` 的条数 ``consecutive_bot``：用户发言打断即归零。
+        若时间窗口内无消息（冷群），退化为取最后 N 条做同样连续统计。
+        语义对齐：惩罚"bot 刚连续说完一串"，不惩罚"bot 在相关话题中正常参与"。
         """
         window: deque = g["cooldown_window"]
         n = int(cfg.get("cooldown_messages", 4))
@@ -797,18 +799,26 @@ class SocialScheduler(BatchPipelineMixin, BotEventsMixin, AutotuneStatsMixin):
         now = time.time()
         # 时间窗口过滤：仅统计最近 _COOLDOWN_TIME_WINDOW 秒内的消息
         time_filtered = [
-            (ts, is_bot) for ts, is_bot in window
-            if (now - ts) <= _COOLDOWN_TIME_WINDOW
+            (ts, is_bot) for ts, is_bot in window if (now - ts) <= _COOLDOWN_TIME_WINDOW
         ]
         if time_filtered:
-            bot_count = sum(1 for _ts, is_bot in time_filtered if is_bot)
-            return bot_count / len(time_filtered)
-        # 时间窗口内无消息（群很冷）：退化为取最后 N 条兜底
-        items = list(window)[-n:]
-        if not items:
+            items = time_filtered
+        else:
+            # 时间窗口内无消息（群很冷）：退化为取最后 N 条兜底
+            items = list(window)[-n:]
+            if not items:
+                return 0.0
+        # 从末尾向前统计连续 is_bot=True 条数；遇到用户消息即打断归零
+        consecutive_bot = 0
+        for _ts, is_bot in reversed(items):
+            if is_bot:
+                consecutive_bot += 1
+            else:
+                break
+        denom = min(n, len(items))
+        if denom <= 0:
             return 0.0
-        bot_count = sum(1 for _ts, is_bot in items if is_bot)
-        return bot_count / len(items)
+        return consecutive_bot / denom
 
     def _check_state_expiry(self, g: dict, now: float) -> None:
         """懒检查：state_until 过期则按当前 state 回退到 IDLE。

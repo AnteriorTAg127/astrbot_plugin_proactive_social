@@ -4,6 +4,10 @@
 
 ## 功能
 
+- **`_cooldown_ratio` 语义修正（v0.3.13）**：原算法"窗口内 bot 消息占比"会反向惩罚相关话题（bot 在相关话题中正常参与 → 占比高 → cooldown 因子拉负 s_int 贡献）；改为"窗口内 bot **连续独白**占比"：从 cooldown_window 末尾向前统计连续 is_bot=True 条数，用户发言打断即归零，不再误伤相关话题
+- **决策日志显示关键词匹配得分（v0.3.13）**：未触发 warning 日志和触发 info 日志均追加 `kw_match`/`kw_added` 字段，Dashboard 决策表新增可切换显示的 `kw_match` 列（默认隐藏），关键词匹配加分全程可见可观测
+- **人设-兴趣关键词交集作为强/弱触发默认值（v0.3.13）**：新增 `InterestManager.derive_wakeup_words` 静态方法，从 high_interest_keywords 与 persona_text 子串匹配，命中前 top_n（默认 3）入强触发（rule_direct_wakeup_words），其余入弱触发（rule_context_wakeup_words）作为默认值；用户已自定义时跳过覆盖，人设变更后自动重新推导
+- **无意义消息过滤系统（v0.3.11）**：在 `on_group_message` 入口处过滤"打卡/赞我/111/刷屏"等无意义消息，命中规则的消息完全不进入决策管线（不进 buffer、不计 context、不参与评分）；5 条规则（黑名单/无意义短语/重复刷屏/纯表情单字/超短消息）按顺序 A→B→C→D→E 判断
 - **兴趣关键词即时反映 + 恢复（v0.3.6）**：删除/修改兴趣关键词后表格立即反映（reject 改为同步内存操作）；已过滤项在「已过滤选项」区可一键「恢复」回到 active 列表，人类操作与 LLM 自主操作产生的过滤项统一可恢复；reject/restore 后台触发质心重算兜底，前端无需手动「应用过滤」
 - **LLM 调参历史页面（v0.3.6）**：Dashboard 新增「调参历史」tab，展示每次 LLM 调参的完整记录（时间/动作/来源/应用状态/分析全文/参数补丁/关键词增删/人设改写/预期效果），含统计卡片（总次数/analyze/apply/最近时间）与清空按钮；独立 SQLite `tune_history.db` 持久化，区分手动触发与自动触发（source=manual/auto）
 - **对话状态模块（v0.3.5）**：轻量级纯启发式对话状态评估器（零 LLM/embedding 调用），从群聊情绪氛围与对话角色多维度判断当前是否适合插话：has_question（有人抛问）/ bot_turn（轮到机器人说话）/ is_casual_chat（闲聊）/ is_monologue（自言自语）/ is_argument（激烈争论），输出 modifier 修正 eff_threshold（0.7 放宽 ~ 1.3 收紧），将"期待度"从单纯的文本匹配扩展为多维信号，降低机械感

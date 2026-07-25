@@ -609,7 +609,8 @@ class BatchPipelineMixin:
                     f"[ProSocial] run_batch: 触发 group={group_id} "
                     f"final={fusion.final_score:.3f} thr={eff_threshold:.3f} "
                     f"hit={hit_level} personal={personal_triggered} "
-                    f"inject_enabled={bool(cfg.get('reply_via_pipeline', True)) and self._inject is not None}",
+                    f"inject_enabled={bool(cfg.get('reply_via_pipeline', True)) and self._inject is not None} "
+                    f"kw_match={keyword_match_score:.3f} kw_added={keyword_added_score:.3f}",
                 )
                 # 注入文本：短窗口文本（含「昵称: 内容」上下文），空则退回 batch_text
                 inject_text = g["context"].short_window_text() or batch_text
@@ -736,7 +737,8 @@ class BatchPipelineMixin:
                     f"score_b={float(score_b):.3f} "
                     f"hit={hit_level} "
                     f"emb={'None' if batch_emb is None else 'ok'} "
-                    f"reason={suppressed_reason or 'below_threshold'}",
+                    f"reason={suppressed_reason or 'below_threshold'} "
+                    f"kw_match={keyword_match_score:.3f} kw_added={keyword_added_score:.3f}",
                 )
         except Exception as e:
             self._log("error", f"[ProSocial] run_batch 异常 group={group_id}: {e}")

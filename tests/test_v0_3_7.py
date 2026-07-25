@@ -469,7 +469,11 @@ def test_cooldown_ratio_time_window():
 
 
 def test_cooldown_ratio_fallback_cold_group():
-    """冷群：窗口内无消息 → 退化为取最后 N 条兜底 → ratio=0.5。"""
+    """冷群：窗口内无消息 → 退化为取最后 N 条兜底。
+
+    v0.3.13 行为变更：新算法从末尾向前统计连续 is_bot=True 条数。
+    末条为用户消息 → consecutive_bot=0 → ratio=0.0（旧 bot 占比语义下为 0.5）。
+    """
     sched = SocialScheduler.__new__(SocialScheduler)
     now = time.time()
     g = {
@@ -480,4 +484,4 @@ def test_cooldown_ratio_fallback_cold_group():
     }
     cfg = {"cooldown_messages": 4}
     ratio = sched._cooldown_ratio(g, cfg)
-    assert ratio == 0.5
+    assert ratio == 0.0

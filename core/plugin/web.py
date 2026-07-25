@@ -74,9 +74,13 @@ class WebBridge:
         ...
 
     async def get_tune_history_view(
-        self, limit: int = 50, offset: int = 0,
-        *, status_filter: str | None = None,
-        include_archived: bool = False, hide_days: int | None = None,
+        self,
+        limit: int = 50,
+        offset: int = 0,
+        *,
+        status_filter: str | None = None,
+        include_archived: bool = False,
+        hide_days: int | None = None,
     ) -> dict:  # pragma: no cover
         """v0.3.6 F3：返回调参历史记录 + 统计摘要（v0.3.10 扩展过滤参数）。
 
@@ -96,13 +100,19 @@ class WebBridge:
         """v0.3.6 F3：清空调参历史。返回 ``(ok, error)``。"""
         ...
 
-    async def approve_tune(self, record_id: int, approved_by: str = "web") -> dict:  # pragma: no cover
+    async def approve_tune(
+        self, record_id: int, approved_by: str = "web"
+    ) -> dict:  # pragma: no cover
         """v0.3.10：批准并 apply 一条 pending 记录。"""
 
-    async def reject_tune(self, record_id: int, approved_by: str = "web") -> tuple[bool, str]:  # pragma: no cover
+    async def reject_tune(
+        self, record_id: int, approved_by: str = "web"
+    ) -> tuple[bool, str]:  # pragma: no cover
         """v0.3.10：拒绝一条 pending 记录。"""
 
-    async def restore_tune(self, record_id: int) -> tuple[bool, str]:  # pragma: no cover
+    async def restore_tune(
+        self, record_id: int
+    ) -> tuple[bool, str]:  # pragma: no cover
         """v0.3.10：恢复一条 rejected 记录回 pending。"""
 
     async def run_autotune_plan(self, body: dict) -> dict:  # pragma: no cover
@@ -323,7 +333,9 @@ def build_handlers(bridge: WebBridge) -> dict[str, Handler]:
             if status_filter not in ("pending", "pending_diagnosis", None):
                 status_filter = None
             include_archived = str(params.get("include_archived", "0")).lower() in (
-                "1", "true", "yes",
+                "1",
+                "true",
+                "yes",
             )
             hide_days = None
             if "hide_days" in params:
@@ -332,7 +344,8 @@ def build_handlers(bridge: WebBridge) -> dict[str, Handler]:
                 except (TypeError, ValueError):
                     pass
             data = await bridge.get_tune_history_view(
-                limit=limit, offset=offset,
+                limit=limit,
+                offset=offset,
                 status_filter=status_filter,
                 include_archived=include_archived,
                 hide_days=hide_days,
