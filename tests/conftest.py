@@ -391,6 +391,8 @@ def default_config() -> dict:
         "autotune_max_params_per_tune": 5,
         "autotune_two_phase_enabled": False,
         "autotune_history_hide_days": 30,
+        # v0.3.15 未触发日志开关
+        "log_untriggered_enabled": True,
     }
 
 

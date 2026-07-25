@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.15] - 2026-07-25
+
+### Added
+- **触发词管理卡片支持手动输入（v0.3.15）**：强/弱触发词 chip 列表下方各新增输入框，输入新词后按回车或点击「+」按钮即添加为椭圆形 chip；自动去重，添加成功后清空输入框；复用既有 `POST /prosocial/config` API，与 textarea 编辑语义一致。
+- **未触发日志开关（v0.3.15）**：新增 `log_untriggered_enabled` 配置项（默认 `true`，保持 v0.3.11 起行为不回归），关闭后 `run_batch: 未触发` warning 日志不再输出，减少日志噪音；触发日志不受影响。
+
+### Changed
+- 插件版本 v0.3.14 → v0.3.15（metadata.yaml / main.py @register / index.html header 三处同步）
+- `ConfigStore.DEFAULT_CONFIG` / `VALIDATORS` / `_conf_schema.json` / `conftest.default_config` 同步新增 `log_untriggered_enabled`
+
+### Notes
+- 3 项 v0.3.15 单元测试全过，零回归
+- 未触发日志开关默认开（保留 v0.3.11 起的可观测性），用户嫌烦可在「批次与输入过滤」选项卡关闭
+- 手动输入框与 chip 删除、填充按钮三种编辑路径都同步 textarea，配置面板一致
+
 ## [0.3.14] - 2026-07-25
 
 ### Added

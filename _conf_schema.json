@@ -47,5 +47,11 @@
     "type": "int",
     "default": 10,
     "hint": "重复刷屏检测的时间窗口秒数（1-3600）"
+  },
+  "log_untriggered_enabled": {
+    "description": "未触发决策日志开关",
+    "type": "bool",
+    "default": true,
+    "hint": "关闭后不再输出「run_batch: 未触发」warning 日志（减少日志噪音）；触发日志不受影响"
   }
 }

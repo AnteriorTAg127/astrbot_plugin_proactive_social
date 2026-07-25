@@ -726,20 +726,22 @@ class BatchPipelineMixin:
                         )
             else:
                 # 15. 未触发 -> warning（v0.3.11：从 debug 提升到 warning，便于排查抑制原因）
-                self._log(
-                    "warning",
-                    f"[ProSocial] run_batch: 未触发 group={group_id} "
-                    f"final={fusion.final_score:.3f} thr={eff_threshold:.3f} "
-                    f"base_thr={fusion.threshold:.3f} "
-                    f"adapt={g['adaptive'].multiplier():.3f} "
-                    f"conv_mod={conv_state_mod:.3f} "
-                    f"score_a={float(rule_signal.score_a):.3f} "
-                    f"score_b={float(score_b):.3f} "
-                    f"hit={hit_level} "
-                    f"emb={'None' if batch_emb is None else 'ok'} "
-                    f"reason={suppressed_reason or 'below_threshold'} "
-                    f"kw_match={keyword_match_score:.3f} kw_added={keyword_added_score:.3f}",
-                )
+                # v0.3.15：加 log_untriggered_enabled 开关，关闭后不输出（避免日志噪音）
+                if cfg.get("log_untriggered_enabled", True):
+                    self._log(
+                        "warning",
+                        f"[ProSocial] run_batch: 未触发 group={group_id} "
+                        f"final={fusion.final_score:.3f} thr={eff_threshold:.3f} "
+                        f"base_thr={fusion.threshold:.3f} "
+                        f"adapt={g['adaptive'].multiplier():.3f} "
+                        f"conv_mod={conv_state_mod:.3f} "
+                        f"score_a={float(rule_signal.score_a):.3f} "
+                        f"score_b={float(score_b):.3f} "
+                        f"hit={hit_level} "
+                        f"emb={'None' if batch_emb is None else 'ok'} "
+                        f"reason={suppressed_reason or 'below_threshold'} "
+                        f"kw_match={keyword_match_score:.3f} kw_added={keyword_added_score:.3f}",
+                    )
         except Exception as e:
             self._log("error", f"[ProSocial] run_batch 异常 group={group_id}: {e}")
 

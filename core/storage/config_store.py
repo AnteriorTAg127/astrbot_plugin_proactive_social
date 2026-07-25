@@ -185,6 +185,8 @@ class ConfigStore:
         "filter_short_msg_len": 2,
         "filter_burst_count": 3,
         "filter_burst_window": 10,
+        # --- v0.3.15 未触发日志开关 ---
+        "log_untriggered_enabled": True,
     }
 
     # 类型/范围校验表：(类型, 下限, 上限)；None 表示不校验该侧。
@@ -288,6 +290,8 @@ class ConfigStore:
         "filter_short_msg_len": (int, 1, 20),
         "filter_burst_count": (int, 2, 100),
         "filter_burst_window": (int, 1, 3600),
+        # v0.3.15 未触发日志开关
+        "log_untriggered_enabled": (bool, None, None),
     }
 
     # list 类型键（校验时 isinstance list）；schedule 单独特判 dict 列表

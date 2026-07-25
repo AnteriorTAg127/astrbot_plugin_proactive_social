@@ -997,13 +997,18 @@
       .cfg-group-label { font-size:14px; font-weight:600; color:var(--text); }
       .cfg-group-body { padding:14px; }
       .cfg-group-doc { font-size:12px; color:var(--muted); margin:0 0 12px 0; line-height:1.6; }
+      /* v0.3.15：触发词管理手动输入框 */
+      .wakeup-input-row { display:flex; gap:6px; margin-top:6px; }
+      .wakeup-input { flex:1; padding:6px 10px; border:1px solid var(--border); border-radius:6px; background:var(--bg-elev); color:var(--text); font-size:13px; }
+      .wakeup-input:focus { outline:none; border-color:var(--accent); }
+      .wakeup-add-btn { padding:6px 12px; }
     </style>
   </head>
   <body>
     <header>
       <div class="brand">
         <div class="logo">PS</div>
-        <h1>主动社交<span class="sub">任务控制台 v0.3.14</span></h1>
+        <h1>主动社交<span class="sub">任务控制台 v0.3.15</span></h1>
       </div>
       <span class="meta" id="lastRefresh">未刷新</span>
       <span id="errBanner"></span>
@@ -1570,6 +1575,7 @@
             { key: "filter_short_msg_len", label: "超短消息长度阈值", type: "int", min: 1, max: 20, hint: "规则 A 短消息包含判定 + 规则 E 超短消息判定的长度上限" },
             { key: "filter_burst_count", label: "重复刷屏条数阈值", type: "int", min: 2, max: 100, hint: "规则 C：同用户在时间窗口内发送 ≥ N 条相同消息触发刷屏过滤" },
             { key: "filter_burst_window", label: "重复刷屏时间窗口(秒)", type: "int", min: 1, max: 3600, hint: "规则 C 时间窗口大小（秒）。重启清空，不持久化" },
+            { key: "log_untriggered_enabled", label: "未触发日志开关", type: "bool", hint: "关闭后不再输出「run_batch: 未触发」warning 日志，减少日志噪音" },
           ]
         },
         {
@@ -2013,13 +2019,21 @@
 	              + '<span id="wakeup_derive_status" style="margin-left:8px;font-size:12px;color:var(--muted);"></span>'
 	              + '</div>';
 	            html += '<div class="wakeup-section">'
-	              + '<div class="wakeup-section-title">强唤醒词 <span id="wakeup_strong_count" class="wakeup-count">(0)</span></div>'
-	              + '<div id="wakeup_strong_chips" class="chip-list"></div>'
-	              + '</div>';
-	            html += '<div class="wakeup-section">'
-	              + '<div class="wakeup-section-title">弱语境唤醒词 <span id="wakeup_weak_count" class="wakeup-count">(0)</span></div>'
-	              + '<div id="wakeup_weak_chips" class="chip-list"></div>'
-	              + '</div>';
+              + '<div class="wakeup-section-title">强唤醒词 <span id="wakeup_strong_count" class="wakeup-count">(0)</span></div>'
+              + '<div id="wakeup_strong_chips" class="chip-list"></div>'
+              + '<div class="wakeup-input-row">'
+              + '<input type="text" class="wakeup-input" id="wakeup_strong_input" placeholder="输入新词后按回车添加..." />'
+              + '<button class="btn ghost wakeup-add-btn" data-kind="strong">+</button>'
+              + '</div>'
+              + '</div>';
+            html += '<div class="wakeup-section">'
+              + '<div class="wakeup-section-title">弱语境唤醒词 <span id="wakeup_weak_count" class="wakeup-count">(0)</span></div>'
+              + '<div id="wakeup_weak_chips" class="chip-list"></div>'
+              + '<div class="wakeup-input-row">'
+              + '<input type="text" class="wakeup-input" id="wakeup_weak_input" placeholder="输入新词后按回车添加..." />'
+              + '<button class="btn ghost wakeup-add-btn" data-kind="weak">+</button>'
+              + '</div>'
+              + '</div>';
 	            html += '</div>';
 	            html += '</div>';
 	            return;
@@ -2153,6 +2167,57 @@
             }
           );
         };
+      }
+      // v0.3.15：触发词管理手动输入框绑定
+      function bindWakeupInputs() {
+        // 强触发词输入框
+        var strongInput = document.getElementById('wakeup_strong_input');
+        if (strongInput) {
+          bindWakeupInputEnter(strongInput, 'strong');
+        }
+        var strongBtn = document.querySelector('.wakeup-add-btn[data-kind="strong"]');
+        if (strongBtn) {
+          strongBtn.onclick = function() { addWakeupWord('strong', strongInput); };
+        }
+        // 弱触发词输入框
+        var weakInput = document.getElementById('wakeup_weak_input');
+        if (weakInput) {
+          bindWakeupInputEnter(weakInput, 'weak');
+        }
+        var weakBtn = document.querySelector('.wakeup-add-btn[data-kind="weak"]');
+        if (weakBtn) {
+          weakBtn.onclick = function() { addWakeupWord('weak', weakInput); };
+        }
+      }
+      function bindWakeupInputEnter(input, kind) {
+        input.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter' || e.keyCode === 13) {
+            e.preventDefault();
+            addWakeupWord(kind, input);
+          }
+        });
+      }
+      function addWakeupWord(kind, input) {
+        var word = (input.value || '').trim();
+        if (!word) return;
+        var key = kind === 'strong' ? 'rule_direct_wakeup_words' : 'rule_context_wakeup_words';
+        var current = Array.isArray(loadedConfig[key]) ? loadedConfig[key].slice() : [];
+        if (current.indexOf(word) >= 0) {
+          toast('「' + word + '」已存在', 'err');
+          return;
+        }
+        current.push(word);
+        var patch = {}; patch[key] = current;
+        callApi(bridge.apiPost("prosocial/config", patch)).then(function() {
+          loadedConfig[key] = current;
+          var el = document.getElementById('cfg_' + key);
+          if (el) { el.value = current.join('\n'); el.classList.remove('dirty'); }
+          renderWakeupMgr(loadedConfig);
+          input.value = '';
+          toast('已添加「' + word + '」', 'ok');
+        }).catch(function(e) {
+          toast('添加失败: ' + (e && e.message || e), 'err');
+        });
       }
       // F22 健壮版 collectDirty：逐字段 try/catch，校验通过入 patch，失败入 errors，不再抛错
       function collectDirty() {
@@ -2807,6 +2872,8 @@
           populateEmbeddingSelects("cfg");   // F18：若 providers 已加载，填充下拉选项
           // v0.3.14：DOM 已渲染后绑定触发词管理按钮事件
           bindWakeupDeriveBtn();
+          // v0.3.15：绑定触发词手动输入框（回车 / + 按钮添加 chip）
+          bindWakeupInputs();
           document.getElementById("cfgMsg").textContent = "";
           // 首启自动弹配置向导：persona_text 仍为默认值且本次会话未弹过
           if (!wizardAutoOpened && d && d.persona_text === DEFAULT_CONFIG.persona_text) {

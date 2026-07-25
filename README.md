@@ -4,6 +4,7 @@
 
 ## 功能
 
+- **触发词手动输入 + 未触发日志开关（v0.3.15）**：触发词管理卡片强/弱触发词 chip 列表下方各新增输入框，回车或「+」按钮即添加为椭圆形 chip（自动去重）；新增 `log_untriggered_enabled` 配置项（默认 true），关闭后 `run_batch: 未触发` warning 日志不再输出，减少日志噪音
 - **触发词手动填充 + chip 列表删减（v0.3.14）**：Dashboard 新增「触发词管理」分组，提供「🔄 从兴趣关键词填充」按钮（带 top_n 输入，默认 3）+ 强/弱触发词 chip 列表（每个 chip 可单独删除）。新增 POST /prosocial/wakeup_words/derive API，强制覆盖触发词列表（绕过 v0.3.13 自动填充的 interest_mgr 加载时序问题）。Web API handler 总数 16 → 17
 - **`_cooldown_ratio` 语义修正（v0.3.13）**：原算法"窗口内 bot 消息占比"会反向惩罚相关话题（bot 在相关话题中正常参与 → 占比高 → cooldown 因子拉负 s_int 贡献）；改为"窗口内 bot **连续独白**占比"：从 cooldown_window 末尾向前统计连续 is_bot=True 条数，用户发言打断即归零，不再误伤相关话题
 - **决策日志显示关键词匹配得分（v0.3.13）**：未触发 warning 日志和触发 info 日志均追加 `kw_match`/`kw_added` 字段，Dashboard 决策表新增可切换显示的 `kw_match` 列（默认隐藏），关键词匹配加分全程可见可观测
