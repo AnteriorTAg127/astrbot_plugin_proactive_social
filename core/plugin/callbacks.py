@@ -56,19 +56,20 @@ class CallbacksMixin:
         """构造 llm_fn(prompt) -> str：解析 chat provider 并调 llm_generate。"""
 
         async def llm_fn(prompt: str) -> str:
-            # 警告：此路径直连 context.llm_generate()，绕过 AstrBot pipeline，
-            # 不会被 STR/dashboard 统计追踪（provider_stats 无记录、对话历史不自动保存）。
+            # 此路径直连 context.llm_generate()，绕过 AstrBot 消息管线：
+            # 上游请求仍会进入 ChatRequestStat 统计，但不产生事件级 TraceSpan，
+            # 也不自动保存对话历史。
             # 主动回复应优先走 inject_fn 管线注入；此处仅降级/后台分析（autotune/interest）使用。
             self._log(
-                "warning",
-                f"llm_fn 直连调用（不被 STR 追踪），prompt 长度={len(prompt or '')}",
+                "debug",
+                f"llm_fn 直连调用（无事件级追踪），prompt 长度={len(prompt or '')}",
             )
             try:
                 prov_id = str(self.config.get("chat_provider_id", "") or "")
                 if not prov_id:
-                    # 主动发言无 umo 上下文，用全局默认 chat provider
                     try:
-                        prov = self.context.get_using_provider(None)
+                        # 无 umo 上下文，解析全局默认 chat provider（非弃用同步接口）
+                        prov = await self.context.get_using_provider_async(None)
                         if prov is not None:
                             prov_id = prov.meta().id
                     except Exception:
@@ -99,7 +100,7 @@ class CallbacksMixin:
 
         与 _make_llm_fn 的区别：
         - 优先读取 ``summary_provider_id``（副模型），留空时回退到 ``chat_provider_id``（主模型）
-        - 仍直连 context.llm_generate()，不被 STR 追踪（与 _make_llm_fn 一致）
+        - 仍直连 context.llm_generate()，无事件级 TraceSpan / 对话历史自动保存（与 _make_llm_fn 一致）
         - 仅用于 batch_pipeline 长窗口摘要场景（低频、对推理要求不高），降低成本
         """
 
@@ -113,7 +114,7 @@ class CallbacksMixin:
                 # 3. 仍为空 → 全局默认 chat provider
                 if not prov_id:
                     try:
-                        prov = self.context.get_using_provider(None)
+                        prov = await self.context.get_using_provider_async(None)
                         if prov is not None:
                             prov_id = prov.meta().id
                     except Exception:
@@ -247,17 +248,11 @@ class CallbacksMixin:
                 # 2. 定位平台实例（按 meta().id 匹配；umo 首段就是 platform_id）
                 platform_inst = None
                 try:
-                    for p in self.context.platform_manager.get_insts():
-                        try:
-                            if p.meta().id == platform_id:
-                                platform_inst = p
-                                break
-                        except Exception:
-                            continue
+                    platform_inst = self.context.get_platform_inst(platform_id)
                 except Exception as e:
                     self._log(
                         "warning",
-                        f"inject_fn 降级：遍历平台实例异常 platform_id={platform_id!r}: {e}",
+                        f"inject_fn 降级：查询平台实例异常 platform_id={platform_id!r}: {e}",
                     )
                     return False
                 if platform_inst is None:

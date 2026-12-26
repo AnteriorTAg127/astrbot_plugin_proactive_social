@@ -3,7 +3,7 @@
     "description": "聊天模型",
     "type": "string",
     "default": "",
-    "hint": "主动生成用聊天模型；留空则使用群会话当前聊天模型",
+    "hint": "主动生成用聊天模型；留空则使用 AstrBot 全局默认聊天模型",
     "_special": "select_provider"
   },
   "embedding_provider_id": {

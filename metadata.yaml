@@ -7,3 +7,5 @@ repo: 'https://github.com/AnteriorTAg127/astrbot_plugin_proactive_social'
 support_platforms:
   - aiocqhttp
 astrbot_version: '>=4.16,<5'
+views:
+  - name: prosocial
