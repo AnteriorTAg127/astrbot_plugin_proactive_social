@@ -52,6 +52,8 @@
 
 在 AstrBot 插件市场搜索 `astrbot_plugin_proactive_social` 安装，或手动克隆到 `data/plugins/`。
 
+- **AstrBot 版本要求：`>=4.29,<5`**。默认聊天模型解析同时兼容 4.16–4.27.2 的同步接口与 4.27.3+ 的异步接口；`metadata.yaml` 中的 `views:` 声明（Dashboard 插件视图）需要 AstrBot 4.29+ 才会生效，低于 4.29 时插件仍可加载但视图页不可用。
+
 ## 指令
 
 | 指令 | 权限 | 说明 |

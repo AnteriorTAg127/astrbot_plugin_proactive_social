@@ -23,6 +23,66 @@ import uuid
 _NO_PROACTIVE_PLATFORMS = {"qq_official", "qq_official_webhook"}
 
 
+async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
+    """解析 AstrBot 全局默认 chat provider ID（兼容 4.16–4.29+）。
+
+    4.27.3+ 提供 async ``get_using_provider_async(None)``；4.16–4.27.2 只有
+    同步 ``get_using_provider(None)``。两者都返回配置的默认模型，避免无 umo
+    上下文时静默退到 ``get_all_providers()[0]``（可能并非用户选中的默认模型）。
+
+    Args:
+        context: AstrBot ``Context`` 实例（或其测试替身）。
+        log_fn: Optional ``(level: str, msg: str) -> None`` callback; defaults to
+            ``astrbot.api.logger.warning``.
+
+    Returns:
+        默认 chat provider ID；无法解析时返回空串。
+    """
+    async_getter = getattr(context, "get_using_provider_async", None)
+    if callable(async_getter):
+        try:
+            prov = await async_getter(None)
+            if prov is not None:
+                return str(prov.meta().id)
+        except Exception as e:
+            sync_getter = getattr(context, "get_using_provider", None)
+            if not callable(sync_getter):
+                _log_provider_resolution_warning(f"async={e!r}", log_fn)
+                return ""
+            try:
+                prov = sync_getter(None)
+                if prov is not None:
+                    return str(prov.meta().id)
+            except Exception as sync_e:
+                _log_provider_resolution_warning(
+                    f"async={e!r}, sync={sync_e!r}", log_fn
+                )
+                return ""
+            _log_provider_resolution_warning(f"async={e!r}, synced fallback ok", log_fn)
+        return ""
+
+    sync_getter = getattr(context, "get_using_provider", None)
+    if callable(sync_getter):
+        try:
+            prov = sync_getter(None)
+            if prov is not None:
+                return str(prov.meta().id)
+        except Exception as e:
+            _log_provider_resolution_warning(f"sync={e!r}", log_fn)
+    return ""
+
+
+def _log_provider_resolution_warning(detail: str, log_fn=None) -> None:
+    """Record why default chat provider resolution fell back or failed."""
+    msg = f"[ProSocial] default chat provider resolution failed: {detail}"
+    if log_fn is not None:
+        log_fn("warning", msg)
+    else:
+        from astrbot.api import logger
+
+        logger.warning(msg)
+
+
 class CallbacksMixin:
     """注入回调构造 mixin（模块 B）。
 
@@ -68,12 +128,12 @@ class CallbacksMixin:
                 prov_id = str(self.config.get("chat_provider_id", "") or "")
                 if not prov_id:
                     try:
-                        # 无 umo 上下文，解析全局默认 chat provider（async non-deprecated API）
-                        prov = await self.context.get_using_provider_async(None)
-                        if prov is not None:
-                            prov_id = prov.meta().id
+                        # 无 umo 上下文，解析全局默认 chat provider（async 优先，旧版同步兜底）
+                        prov_id = await _resolve_default_chat_provider_id(
+                            self.context, getattr(self, "_log", None)
+                        )
                     except Exception:
-                        prov = None
+                        prov_id = ""
                 if not prov_id:
                     # 再退到第一个 chat provider
                     provs = self.context.get_all_providers()
@@ -114,11 +174,11 @@ class CallbacksMixin:
                 # 3. 仍为空 → 全局默认 chat provider
                 if not prov_id:
                     try:
-                        prov = await self.context.get_using_provider_async(None)
-                        if prov is not None:
-                            prov_id = prov.meta().id
+                        prov_id = await _resolve_default_chat_provider_id(
+                            self.context, getattr(self, "_log", None)
+                        )
                     except Exception:
-                        prov = None
+                        prov_id = ""
                 # 4. 再退到第一个 chat provider
                 if not prov_id:
                     provs = self.context.get_all_providers()
