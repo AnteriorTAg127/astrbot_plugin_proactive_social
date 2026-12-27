@@ -68,7 +68,7 @@ class CallbacksMixin:
                 prov_id = str(self.config.get("chat_provider_id", "") or "")
                 if not prov_id:
                     try:
-                        # 无 umo 上下文，解析全局默认 chat provider（非弃用同步接口）
+                        # 无 umo 上下文，解析全局默认 chat provider（async non-deprecated API）
                         prov = await self.context.get_using_provider_async(None)
                         if prov is not None:
                             prov_id = prov.meta().id

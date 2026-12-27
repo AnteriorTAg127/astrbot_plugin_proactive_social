@@ -800,8 +800,8 @@ class BatchPipelineMixin:
             )
             return False
         ok = await self._send(umo, reply)
-        await self._metrics.incr("proactive_sends", self._kv_set)
         if ok:
+            await self._metrics.incr("proactive_sends", self._kv_set)
             await self._metrics.incr("proactive_triggered", self._kv_set)
             g["quota"].record(now)
             # v0.3.7：记录主动消息发送时间戳，用于 proactive_min_interval 冷却

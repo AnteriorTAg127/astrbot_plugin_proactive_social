@@ -562,6 +562,71 @@ def test_scheduler_inject_failure_falls_back(
     asyncio.run(_run())
 
 
+def test_dispatch_proactive_legacy_send_failure_does_not_increment_sends(
+    mock_config,
+    mock_llm,
+    mock_embed,
+    mock_send,
+    mock_kv,
+    mock_log,
+    tmp_data_dir,
+):
+    """Legacy path must not count a failed send as a proactive send."""
+
+    async def _run():
+        async def inject_fn(umo, text, hint, group_id, sender_id=""):
+            return False
+
+        sched = _make_scheduler(
+            mock_config=mock_config,
+            mock_llm=mock_llm,
+            mock_embed=mock_embed,
+            mock_send=mock_send,
+            mock_kv=mock_kv,
+            mock_log=mock_log,
+            tmp_data_dir=tmp_data_dir,
+            inject_fn=inject_fn,
+        )
+        g = sched._get_group("g1")
+        g["umo"] = "aiocqhttp:g1"
+        mock_llm.set_return_value("hello reply")
+        mock_send.set_fail_mode(True)
+
+        ok = await sched._dispatch_proactive(
+            group_id="g1",
+            inject_text="hello",
+            hint="",
+            reply_type="proactive",
+            fallback_prompt_builder=lambda: "prompt",
+            is_proactive=True,
+            call_on_bot_sent=False,
+        )
+        assert ok is False
+        snap = sched._metrics.snapshot()
+        assert snap["llm_calls"] == 1
+        assert snap["proactive_sends"] == 0
+        assert snap["proactive_triggered"] == 0
+        assert len(g["quota"]._ts) == 0
+        assert g["last_proactive_ts"] == 0.0
+
+        mock_send.reset()
+        ok = await sched._dispatch_proactive(
+            group_id="g1",
+            inject_text="hello",
+            hint="",
+            reply_type="proactive",
+            fallback_prompt_builder=lambda: "prompt",
+            is_proactive=True,
+            call_on_bot_sent=False,
+        )
+        assert ok is True
+        snap = sched._metrics.snapshot()
+        assert snap["proactive_sends"] == 1
+        assert snap["proactive_triggered"] == 1
+
+    asyncio.run(_run())
+
+
 def test_scheduler_quota_exceeded_suppresses(
     mock_config,
     mock_llm,
