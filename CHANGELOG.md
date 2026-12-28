@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased] - 2026-12-28
+
+### Changed
+- **AstrBot 版本下限提升至 `>=4.29,<5`（Breaking change）**：Dashboard 插件视图声明（`views:`）与 `ViewSpec` 标题元数据需 4.29+/4.30+，宿主版本门禁在实例化前拒绝更低版本（实测 4.28.2 抛 `PluginVersionUnsupportedError`）。尽管同步/异步 provider 兼容兜底使同一份代码在 4.28.2 放宽下限后可加载，但 4.29 之前的 `views` 键会被静默忽略、页面标题回退为 `prosocial`；为确保视图元数据与默认聊天模型解析的可靠语义而非仅“能加载”，将下限正式提升至 4.29，并为 `views` 补充 `title: 主动社交 · 任务控制台`。
+
+### Notes
+- 默认聊天模型解析改为 async（`get_using_provider_async`，4.27.3+）优先、同步（`get_using_provider`，4.16–4.27.2）兜底，避免旧版静默回退到 `get_all_providers()[0]`；解析异常与同步兜底结果均记录 warning（无重复 `[ProSocial]` 前缀）。
+- 629+ tests passed；ruff check/format 通过。
+
 ## [0.3.17] - 2026-07-25
 
 ### Added

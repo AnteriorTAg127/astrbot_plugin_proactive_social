@@ -9,3 +9,4 @@ support_platforms:
 astrbot_version: '>=4.29,<5'
 views:
   - name: prosocial
+    title: '主动社交 · 任务控制台'

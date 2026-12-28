@@ -24,7 +24,7 @@ _NO_PROACTIVE_PLATFORMS = {"qq_official", "qq_official_webhook"}
 
 
 async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
-    """解析 AstrBot 全局默认 chat provider ID（兼容 4.16–4.29+）。
+    """解析 AstrBot 全局默认 chat provider ID（兼容 4.16–4.30+）。
 
     4.27.3+ 提供 async ``get_using_provider_async(None)``；4.16–4.27.2 只有
     同步 ``get_using_provider(None)``。两者都返回配置的默认模型，避免无 umo
@@ -36,7 +36,9 @@ async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
             ``astrbot.api.logger.warning``.
 
     Returns:
-        默认 chat provider ID；无法解析时返回空串。
+        默认 chat provider ID；无法解析时返回空串。async 接口返回 None 仅在
+        chat provider 列表为空时发生（非空列表下 ``get_using_provider_async``
+        已回退到第一个 provider），此时 ``get_all_providers()`` 同样为空。
     """
     async_getter = getattr(context, "get_using_provider_async", None)
     if callable(async_getter):

@@ -78,6 +78,12 @@ def test_metadata_views_and_version_floor():
     assert isinstance(views, list) and views, "metadata.yaml must declare views"
     names = [view["name"] if isinstance(view, dict) else view for view in views]
     assert "prosocial" in names, f"expected views entry 'prosocial', got {names}"
+    entry = next(
+        v for v in views if (v["name"] if isinstance(v, dict) else v) == "prosocial"
+    )
+    assert isinstance(entry, dict) and entry.get("title"), (
+        "views entry must provide a title so Dashboard does not fall back to 'prosocial'"
+    )
     # AstrBot 4.29+ accepts "views" (preferred) or "pages" as the plugin view root.
     entries = [
         root / "prosocial" / "index.html"
