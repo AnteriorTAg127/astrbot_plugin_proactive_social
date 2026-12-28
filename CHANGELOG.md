@@ -7,7 +7,7 @@
 
 ### Notes
 - 默认聊天模型解析改为 async（`get_using_provider_async`，4.27.3+）优先、同步（`get_using_provider`，4.16–4.27.2）兜底，避免旧版静默回退到 `get_all_providers()[0]`；解析异常与同步兜底结果均记录 warning（无重复 `[ProSocial]` 前缀）。
-- 629+ tests passed；ruff check/format 通过。
+- 630+ tests passed；本次改动文件通过 `ruff check`/`ruff format`（插件仓库未附带 ruff 配置，全仓在不同 ruff 规则集下结论不同，不作全仓声明）。
 
 ## [0.3.17] - 2026-07-25
 

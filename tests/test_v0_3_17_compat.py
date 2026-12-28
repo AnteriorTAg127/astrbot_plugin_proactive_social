@@ -28,9 +28,13 @@ if str(_ROOT) not in sys.path:
 def _make_context(async_getter=None, sync_getter=None):
     """Build a minimal Context stand-in with selectable provider getters."""
     ctx = types.SimpleNamespace(
-        get_all_providers=lambda: [
-            types.SimpleNamespace(meta=lambda: types.SimpleNamespace(id="first-prov"))
-        ],
+        get_all_providers=MagicMock(
+            return_value=[
+                types.SimpleNamespace(
+                    meta=lambda: types.SimpleNamespace(id="first-prov")
+                )
+            ]
+        ),
         llm_generate=AsyncMock(
             return_value=types.SimpleNamespace(completion_text="generated")
         ),
@@ -174,3 +178,29 @@ def test_llm_fn_sync_fallback_returning_none_does_not_claim_success():
     messages = [str(call.args[1]) for call in plugin._log.call_args_list]
     assert any("sync returned no provider" in msg for msg in messages), messages
     assert not any("fallback succeeded" in msg for msg in messages), messages
+
+
+def test_llm_fn_async_none_only_when_no_providers_configured():
+    """Async None means no providers exist; skip generation without wrong-model fallback."""
+    ctx = _make_context(
+        async_getter=AsyncMock(return_value=None),
+        sync_getter=MagicMock(return_value=_provider("wrong-prov")),
+    )
+    ctx.get_all_providers = MagicMock(return_value=[])
+    plugin = _bare_plugin(ctx)
+
+    result = asyncio.run(plugin._make_llm_fn()("hello"))
+
+    assert result == ""
+    ctx.get_using_provider_async.assert_awaited_once_with(None)
+    ctx.get_using_provider.assert_not_called()
+    ctx.get_all_providers.assert_called_once_with()
+    ctx.llm_generate.assert_not_awaited()
+    assert any(
+        "无可用 chat provider" in str(call.args[1])
+        for call in plugin._log.call_args_list
+    )
+    assert not any(
+        "default chat provider resolution failed" in str(call.args[1])
+        for call in plugin._log.call_args_list
+    )

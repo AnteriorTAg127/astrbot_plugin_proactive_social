@@ -46,6 +46,10 @@ async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
             prov = await async_getter(None)
             if prov is not None:
                 return str(prov.meta().id)
+            # async getter returned None: host fell back to provider_insts[0],
+            # which is empty, so get_all_providers() is also empty below.
+            # No wrong-model fallback is possible; keep this branch silent to
+            # avoid warning on a clean "no providers configured" setup.
         except Exception as e:
             sync_getter = getattr(context, "get_using_provider", None)
             if not callable(sync_getter):
