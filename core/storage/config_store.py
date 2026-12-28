@@ -384,21 +384,23 @@ class ConfigStore:
             ok, msg = self._validate(k, v)
             if not ok:
                 return False, msg
-        # 2. 全部校验通过，更新缓存
+        # 2. 全部校验通过，先在快照上应用改动
+        snapshot = dict(self._cache)
         for k, v in updates.items():
-            self._cache[k] = v
+            snapshot[k] = v
         # 3. 持久化全量到 SQLite（单键 "main" 存整个 dict 的 JSON）
         try:
             db = await self._ensure_db()
             await db.execute(
                 "INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)",
-                ("main", json.dumps(self._cache, ensure_ascii=False)),
+                ("main", json.dumps(snapshot, ensure_ascii=False)),
             )
             await db.commit()
         except Exception as e:
-            # SQLite 写失败：缓存已改但未持久化，下次 load 会丢失本次缓存改动
-            # 不回滚缓存（已生效的热更新仍有效），仅返回失败让上层感知
+            # SQLite 写失败：缓存未改，避免重启后丢失本次热更新
             return False, f"SQLite 写入失败: {e}"
+        # 仅在持久化成功后更新缓存，保证热更新与重启后状态一致
+        self._cache = snapshot
         return True, ""
 
     async def close(self) -> None:

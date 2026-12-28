@@ -479,3 +479,33 @@ def test_hot_update_reflected_in_get():
         await store.close()
 
     asyncio.run(_run())
+
+
+def test_set_many_sqlite_failure_leaves_cache_unchanged(monkeypatch):
+    """SQLite write failure must roll back the cache so hot state matches disk."""
+
+    async def _run():
+        store = _make_store()
+        cfg_ref = store.get()
+        old_threshold = cfg_ref["base_threshold"]
+        old_fatigue = cfg_ref["fatigue_limit"]
+
+        class _FailingDB:
+            async def execute(self, *args, **kwargs):
+                raise OSError("simulated SQLite write failure")
+
+        async def _failing_ensure_db():
+            return _FailingDB()
+
+        monkeypatch.setattr(store, "_ensure_db", _failing_ensure_db)
+        ok, msg = await store.set_many(
+            {"base_threshold": 0.9, "fatigue_limit": 12.0}
+        )
+        assert ok is False
+        assert "SQLite 写入失败" in msg
+        assert store.get() is cfg_ref
+        assert store.get()["base_threshold"] == old_threshold
+        assert store.get()["fatigue_limit"] == old_fatigue
+        await store.close()
+
+    asyncio.run(_run())

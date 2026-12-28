@@ -23,6 +23,78 @@ import uuid
 _NO_PROACTIVE_PLATFORMS = {"qq_official", "qq_official_webhook"}
 
 
+async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
+    """解析 AstrBot 全局默认 chat provider ID（兼容 4.16–4.30+）。
+
+    4.27.3+ 提供 async ``get_using_provider_async(None)``；4.16–4.27.2 只有
+    同步 ``get_using_provider(None)``。两者都返回配置的默认模型，避免无 umo
+    上下文时静默退到 ``get_all_providers()[0]``（可能并非用户选中的默认模型）。
+
+    Args:
+        context: AstrBot ``Context`` 实例（或其测试替身）。
+        log_fn: Optional ``(level: str, msg: str) -> None`` callback; defaults to
+            ``astrbot.api.logger.warning``.
+
+    Returns:
+        默认 chat provider ID；无法解析时返回空串。async 接口返回 None 仅在
+        chat provider 列表为空时发生（非空列表下 ``get_using_provider_async``
+        已回退到第一个 provider），此时 ``get_all_providers()`` 同样为空。
+    """
+    async_getter = getattr(context, "get_using_provider_async", None)
+    if callable(async_getter):
+        try:
+            prov = await async_getter(None)
+            if prov is not None:
+                return str(prov.meta().id)
+            # async getter returned None: host fell back to provider_insts[0],
+            # which is empty, so get_all_providers() is also empty below.
+            # No wrong-model fallback is possible; keep this branch silent to
+            # avoid warning on a clean "no providers configured" setup.
+        except Exception as e:
+            sync_getter = getattr(context, "get_using_provider", None)
+            if not callable(sync_getter):
+                _log_provider_resolution_warning(f"async={e!r}", log_fn)
+                return ""
+            try:
+                prov = sync_getter(None)
+                prov_id = str(prov.meta().id) if prov is not None else ""
+            except Exception as sync_e:
+                _log_provider_resolution_warning(
+                    f"async={e!r}, sync={sync_e!r}", log_fn
+                )
+                return ""
+            if prov_id:
+                _log_provider_resolution_warning(
+                    f"async={e!r}; sync fallback succeeded", log_fn
+                )
+                return prov_id
+            _log_provider_resolution_warning(
+                f"async={e!r}, sync returned no provider", log_fn
+            )
+        return ""
+
+    sync_getter = getattr(context, "get_using_provider", None)
+    if callable(sync_getter):
+        try:
+            prov = sync_getter(None)
+            if prov is not None:
+                return str(prov.meta().id)
+        except Exception as e:
+            _log_provider_resolution_warning(f"sync={e!r}", log_fn)
+    return ""
+
+
+def _log_provider_resolution_warning(detail: str, log_fn=None) -> None:
+    """Record why default chat provider resolution fell back or failed."""
+    if log_fn is not None:
+        # The plugin's _log prepends "[ProSocial] " itself.
+        log_fn("warning", f"default chat provider resolution failed: {detail}")
+    else:
+        from astrbot.api import logger
+
+        logger.warning(f"[ProSocial] default chat provider resolution failed: {detail}")
+
+
 class CallbacksMixin:
     """注入回调构造 mixin（模块 B）。
 
@@ -56,23 +128,24 @@ class CallbacksMixin:
         """构造 llm_fn(prompt) -> str：解析 chat provider 并调 llm_generate。"""
 
         async def llm_fn(prompt: str) -> str:
-            # 警告：此路径直连 context.llm_generate()，绕过 AstrBot pipeline，
-            # 不会被 STR/dashboard 统计追踪（provider_stats 无记录、对话历史不自动保存）。
+            # 此路径直连 context.llm_generate()，绕过 AstrBot 消息管线：
+            # 上游请求仍会进入 ChatRequestStat 统计，但不产生事件级 TraceSpan，
+            # 也不自动保存对话历史。
             # 主动回复应优先走 inject_fn 管线注入；此处仅降级/后台分析（autotune/interest）使用。
             self._log(
-                "warning",
-                f"llm_fn 直连调用（不被 STR 追踪），prompt 长度={len(prompt or '')}",
+                "debug",
+                f"llm_fn 直连调用（无事件级追踪），prompt 长度={len(prompt or '')}",
             )
             try:
                 prov_id = str(self.config.get("chat_provider_id", "") or "")
                 if not prov_id:
-                    # 主动发言无 umo 上下文，用全局默认 chat provider
                     try:
-                        prov = self.context.get_using_provider(None)
-                        if prov is not None:
-                            prov_id = prov.meta().id
+                        # 无 umo 上下文，解析全局默认 chat provider（async 优先，旧版同步兜底）
+                        prov_id = await _resolve_default_chat_provider_id(
+                            self.context, getattr(self, "_log", None)
+                        )
                     except Exception:
-                        prov = None
+                        prov_id = ""
                 if not prov_id:
                     # 再退到第一个 chat provider
                     provs = self.context.get_all_providers()
@@ -99,7 +172,7 @@ class CallbacksMixin:
 
         与 _make_llm_fn 的区别：
         - 优先读取 ``summary_provider_id``（副模型），留空时回退到 ``chat_provider_id``（主模型）
-        - 仍直连 context.llm_generate()，不被 STR 追踪（与 _make_llm_fn 一致）
+        - 仍直连 context.llm_generate()，无事件级 TraceSpan / 对话历史自动保存（与 _make_llm_fn 一致）
         - 仅用于 batch_pipeline 长窗口摘要场景（低频、对推理要求不高），降低成本
         """
 
@@ -113,11 +186,11 @@ class CallbacksMixin:
                 # 3. 仍为空 → 全局默认 chat provider
                 if not prov_id:
                     try:
-                        prov = self.context.get_using_provider(None)
-                        if prov is not None:
-                            prov_id = prov.meta().id
+                        prov_id = await _resolve_default_chat_provider_id(
+                            self.context, getattr(self, "_log", None)
+                        )
                     except Exception:
-                        prov = None
+                        prov_id = ""
                 # 4. 再退到第一个 chat provider
                 if not prov_id:
                     provs = self.context.get_all_providers()
@@ -247,17 +320,11 @@ class CallbacksMixin:
                 # 2. 定位平台实例（按 meta().id 匹配；umo 首段就是 platform_id）
                 platform_inst = None
                 try:
-                    for p in self.context.platform_manager.get_insts():
-                        try:
-                            if p.meta().id == platform_id:
-                                platform_inst = p
-                                break
-                        except Exception:
-                            continue
+                    platform_inst = self.context.get_platform_inst(platform_id)
                 except Exception as e:
                     self._log(
                         "warning",
-                        f"inject_fn 降级：遍历平台实例异常 platform_id={platform_id!r}: {e}",
+                        f"inject_fn 降级：查询平台实例异常 platform_id={platform_id!r}: {e}",
                     )
                     return False
                 if platform_inst is None:

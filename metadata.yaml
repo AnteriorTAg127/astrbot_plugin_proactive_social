@@ -6,4 +6,7 @@ author: AnteriorTag127
 repo: 'https://github.com/AnteriorTAg127/astrbot_plugin_proactive_social'
 support_platforms:
   - aiocqhttp
-astrbot_version: '>=4.16,<5'
+astrbot_version: '>=4.29,<5'
+views:
+  - name: prosocial
+    title: '主动社交 · 任务控制台'

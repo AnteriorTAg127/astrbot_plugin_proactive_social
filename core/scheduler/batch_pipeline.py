@@ -783,7 +783,7 @@ class BatchPipelineMixin:
                 # v0.3.7：记录主动消息发送时间戳，用于 proactive_min_interval 冷却
                 g["last_proactive_ts"] = now
                 return True
-            # 注入失败 → 降级走旧路径（直连 llm_generate，不被 STR 追踪）
+            # 注入失败 → 降级走旧路径（直连 llm_generate，无事件级追踪）
             self._log(
                 "warning",
                 f"_dispatch_proactive: inject_fn 返回 False，降级旧路径 group={group_id} umo={umo!r}",
@@ -800,8 +800,8 @@ class BatchPipelineMixin:
             )
             return False
         ok = await self._send(umo, reply)
-        await self._metrics.incr("proactive_sends", self._kv_set)
         if ok:
+            await self._metrics.incr("proactive_sends", self._kv_set)
             await self._metrics.incr("proactive_triggered", self._kv_set)
             g["quota"].record(now)
             # v0.3.7：记录主动消息发送时间戳，用于 proactive_min_interval 冷却
