@@ -51,14 +51,20 @@ async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
                 return ""
             try:
                 prov = sync_getter(None)
-                if prov is not None:
-                    return str(prov.meta().id)
+                prov_id = str(prov.meta().id) if prov is not None else ""
             except Exception as sync_e:
                 _log_provider_resolution_warning(
                     f"async={e!r}, sync={sync_e!r}", log_fn
                 )
                 return ""
-            _log_provider_resolution_warning(f"async={e!r}, synced fallback ok", log_fn)
+            if prov_id:
+                _log_provider_resolution_warning(
+                    f"async={e!r}; sync fallback succeeded", log_fn
+                )
+                return prov_id
+            _log_provider_resolution_warning(
+                f"async={e!r}, sync returned no provider", log_fn
+            )
         return ""
 
     sync_getter = getattr(context, "get_using_provider", None)
@@ -74,13 +80,13 @@ async def _resolve_default_chat_provider_id(context, log_fn=None) -> str:
 
 def _log_provider_resolution_warning(detail: str, log_fn=None) -> None:
     """Record why default chat provider resolution fell back or failed."""
-    msg = f"[ProSocial] default chat provider resolution failed: {detail}"
     if log_fn is not None:
-        log_fn("warning", msg)
+        # The plugin's _log prepends "[ProSocial] " itself.
+        log_fn("warning", f"default chat provider resolution failed: {detail}")
     else:
         from astrbot.api import logger
 
-        logger.warning(msg)
+        logger.warning(f"[ProSocial] default chat provider resolution failed: {detail}")
 
 
 class CallbacksMixin:

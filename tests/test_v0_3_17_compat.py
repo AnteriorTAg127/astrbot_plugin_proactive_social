@@ -28,7 +28,9 @@ if str(_ROOT) not in sys.path:
 def _make_context(async_getter=None, sync_getter=None):
     """Build a minimal Context stand-in with selectable provider getters."""
     ctx = types.SimpleNamespace(
-        get_all_providers=lambda: [types.SimpleNamespace(meta=lambda: types.SimpleNamespace(id="first-prov"))],
+        get_all_providers=lambda: [
+            types.SimpleNamespace(meta=lambda: types.SimpleNamespace(id="first-prov"))
+        ],
         llm_generate=AsyncMock(
             return_value=types.SimpleNamespace(completion_text="generated")
         ),
@@ -149,3 +151,20 @@ def test_llm_fn_logs_when_both_provider_getters_fail():
 
     assert plugin._log.call_count >= 1
     assert any("provider" in str(call).lower() for call in plugin._log.call_args_list)
+    messages = [str(call.args[1]) for call in plugin._log.call_args_list]
+    assert not any(msg.count("[ProSocial]") > 1 for msg in messages), messages
+
+
+def test_llm_fn_sync_fallback_returning_none_does_not_claim_success():
+    """A sync fallback that returns None must not log a success message."""
+    ctx = _make_context(
+        async_getter=AsyncMock(side_effect=RuntimeError("async boom")),
+        sync_getter=MagicMock(return_value=None),
+    )
+    plugin = _bare_plugin(ctx)
+
+    asyncio.run(plugin._make_llm_fn()("hello"))
+
+    messages = [str(call.args[1]) for call in plugin._log.call_args_list]
+    assert any("sync returned no provider" in msg for msg in messages), messages
+    assert not any("fallback succeeded" in msg for msg in messages), messages
